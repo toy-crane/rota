@@ -42,6 +42,8 @@ final class AppModel {
     @ObservationIgnored private var runner: CLISignInRunner?
     /// Alerts open right now; an update must not relaunch the app under one (a switch alert may lead to put back).
     @ObservationIgnored private var alertsOpen = 0
+    /// The signed-in account the person removed: not saved again on its own while Claude stays on it.
+    @ObservationIgnored private var removedSignedIn: String?
 
     var panel: PanelState {
         PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
@@ -110,7 +112,8 @@ final class AppModel {
         // A switch or an update about to quit leaves Claude's files alone; an add watches them for the new sign-in.
         guard (phase == .idle && !updater.isInstalling) || phase == .adding else { return }
         current = ClaudeLog.current(claude.log)
-        switcher.saveCurrentIfNew()
+        if let removed = removedSignedIn, let current, current.account != removed { removedSignedIn = nil }
+        if current?.account != removedSignedIn { switcher.saveCurrentIfNew() }
         if phase == .adding, let offset = addingLogOffset, ClaudeLog.identity(in: claude.log, after: offset) != nil,
            let added = switcher.saveCurrent() {
             phase = .idle; addingSince = nil; addingLogOffset = nil
@@ -252,6 +255,7 @@ final class AppModel {
         guard !isBusy else { return }
         if batonRunning { show(Alerts.batonRunning); return }
         cliSignIn = nil
+        removedSignedIn = nil
         phase = .adding
         addingLogOffset = ClaudeLog.size(claude.log)
         Task {
@@ -326,6 +330,7 @@ final class AppModel {
     func requestRemove(_ id: String) {
         guard !isBusy else { return }
         guard show(Alerts.confirmRemove(name(id))) == 0 else { return }
+        if id == current?.account { removedSignedIn = id }
         try? store.remove(id)
         cli.forget(id)
         cliSaved.remove(id)
