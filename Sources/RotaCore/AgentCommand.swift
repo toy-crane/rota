@@ -45,14 +45,47 @@ public enum BestAccount {
 
 // MARK: switch requests
 
-/// A switch asked for on the command line, carried out by the menu bar app.
+/// A change asked for on the command line, carried out by the menu bar app: a switch, the RC folder list, or the
+/// automatic switch (docs/decisions/agent-cli.md).
 public struct ControlRequest: Codable, Equatable, Sendable {
+    public enum Action: String, Codable, Sendable {
+        case switchAccount = "switch", rcOn, rcOff, autoOn, autoOff
+    }
+    public var action: Action
     public var accountId: String
     public var force: Bool
     /// The command was run by an agent inside Claude Desktop, which the switch would stop.
     public var insideDesktop: Bool
+    /// For `rcOn` and `rcOff`: the folder's absolute path.
+    public var folder: String?
+
     public init(accountId: String, force: Bool = false, insideDesktop: Bool = false) {
-        self.accountId = accountId; self.force = force; self.insideDesktop = insideDesktop
+        self.action = .switchAccount; self.accountId = accountId; self.force = force; self.insideDesktop = insideDesktop
+    }
+
+    public static func rc(_ on: Bool, folder: String) -> ControlRequest {
+        var request = ControlRequest(accountId: "")
+        request.action = on ? .rcOn : .rcOff
+        request.folder = folder
+        return request
+    }
+
+    public static func auto(_ on: Bool) -> ControlRequest {
+        var request = ControlRequest(accountId: "")
+        request.action = on ? .autoOn : .autoOff
+        return request
+    }
+
+    enum CodingKeys: String, CodingKey { case action, accountId, force, insideDesktop, folder }
+
+    // A request without an action is a switch, as every request was before rota-keeper.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        action = try values.decodeIfPresent(Action.self, forKey: .action) ?? .switchAccount
+        accountId = try values.decodeIfPresent(String.self, forKey: .accountId) ?? ""
+        force = try values.decodeIfPresent(Bool.self, forKey: .force) ?? false
+        insideDesktop = try values.decodeIfPresent(Bool.self, forKey: .insideDesktop) ?? false
+        folder = try values.decodeIfPresent(String.self, forKey: .folder)
     }
 }
 
@@ -144,13 +177,22 @@ public struct AgentContext: Sendable {
     public var cli: CLIAccounts?
     /// Hands a switch to the menu bar app, launching it when needed. With `wait`, returns the final response.
     public var requestSwitch: @Sendable (ControlRequest, _ wait: Bool) async -> Result<ControlResponse, ControlError>
+    /// The RC folder list, server states, reopened conversations and the automatic switch; nil leaves them out.
+    public var keeper: (@Sendable () -> KeeperFacts)?
+    /// Where the command runs, for folders given as relative paths.
+    public var workingDirectory: URL
+    /// Where a bare folder name is looked for (`~/code`).
+    public var codeRoot: URL
 
     public init(claude: ClaudePaths, store: AccountStore, usage: UsageReader, environment: [String: String],
                 now: @escaping @Sendable () -> Date = { Date() }, status: @escaping @Sendable () -> StatusFacts,
                 requestSwitch: @escaping @Sendable (ControlRequest, Bool) async -> Result<ControlResponse, ControlError>,
-                cli: CLIAccounts? = nil) {
+                cli: CLIAccounts? = nil, keeper: (@Sendable () -> KeeperFacts)? = nil,
+                workingDirectory: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
+                codeRoot: URL = Home.url.appendingPathComponent("code")) {
         self.claude = claude; self.store = store; self.usage = usage; self.environment = environment
         self.now = now; self.status = status; self.requestSwitch = requestSwitch; self.cli = cli
+        self.keeper = keeper; self.workingDirectory = workingDirectory; self.codeRoot = codeRoot
     }
 }
 
@@ -162,7 +204,7 @@ public struct AgentOutput: Equatable, Sendable {
 
 /// `rota <command>`: reads run here; a switch is handed to the menu bar app.
 public enum AgentCommand {
-    public static let names: Set<String> = ["accounts", "status", "usage", "switch", "help"]
+    public static let names: Set<String> = ["accounts", "status", "usage", "switch", "rc", "auto", "help"]
 
     public enum Exit {
         public static let success: Int32 = 0, error: Int32 = 1, refused: Int32 = 2, unreachable: Int32 = 3
@@ -192,6 +234,8 @@ public enum AgentCommand {
         case "status": return status(context, options)
         case "usage": return await usage(context, options)
         case "switch": return await switchAccount(rest, context, options)
+        case "rc": return await remoteControl(Array(words.dropFirst()), context, options)
+        case "auto": return await autoSwitch(Array(words.dropFirst()), context, options)
         default: return fail("모르는 명령입니다: \(command). `\(commandName) help`를 실행해 보세요.", options)
         }
     }
@@ -261,8 +305,9 @@ public enum AgentCommand {
             if let id = cliState.identity { object["accountId"] = id.account; object["name"] = cliText ?? NSNull() }
             cliJSON = object
         }
+        let keeper = keeperReport(context, accounts: accounts, current: current?.account, cliSaved: cliSaved, facts: facts)
         if options.json {
-            return json([
+            var body: [String: Any] = [
                 "cli": cliJSON,
                 "claudeRunning": facts.claudeRunning,
                 "menuBarAppRunning": facts.menuBarAppRunning,
@@ -276,7 +321,9 @@ public enum AgentCommand {
                 "batonAccounts": facts.batonAccounts,
                 "batonRunning": facts.batonRunning,
                 "syncPreview": facts.syncPreview,
-            ], code: Exit.success)
+            ]
+            if let keeper { body["autoSwitch"] = keeper.autoSwitch; body["remoteControl"] = keeper.remoteControl }
+            return json(body, code: Exit.success)
         }
         func yes(_ on: Bool) -> String { on ? "예" : "아니요" }
         var lines = ["Claude 실행 중: \(yes(facts.claudeRunning))",
@@ -296,6 +343,7 @@ public enum AgentCommand {
             lines.append("돌고 있는 Remote Control 세션 \(facts.remoteSessions.count)개. 전환하면 Claude 데스크톱에 아직 없는 세션을 엽니다:")
             lines += facts.remoteSessions.map { "  \($0.title)\($0.openElsewhere ? "  (다른 프로그램에서도 열려 있음)" : "")" }
         }
+        lines += keeper?.lines ?? []
         return AgentOutput(text: lines.joined(separator: "\n"), code: Exit.success)
     }
 
@@ -423,17 +471,24 @@ public enum AgentCommand {
     static func iso(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
 
     static let help = """
-    \(commandName): rota에 저장한 Claude 계정을 보고 전환합니다.
+    \(commandName): rota에 저장한 Claude 계정을 보고 전환하고, Remote Control 서버와 자동 전환을 다룹니다.
 
     명령:
       accounts             저장된 계정을 패널 순서대로 보입니다. Claude 데스크톱이 로그인한 계정에 ●가 붙습니다.
       status               Claude와 메뉴 막대 앱이 도는지, 로그인한 계정, 일하는 세션, 전환하면 맞출 세션,
-                           이 맥에서 도는 Remote Control 세션을 보입니다.
+                           이 맥에서 도는 Remote Control 세션, 자동 전환과 다음 순번, 마지막 자동 전환과
+                           전환하지 않는 이유, RC 폴더마다 서버 상태와 계정, 이어 붙인 대화를 보입니다.
       usage [--refresh]    계정마다 5H(5시간)와 WK(주간) 사용률. 2분 안에 가져온 값은 다시 쓰고,
                            --refresh를 붙이면 새로 가져옵니다.
       switch <계정>        Claude 데스크톱과 Claude Code CLI를 그 계정으로 전환합니다. 계정은 이름, 이메일,
                            계정 ID 앞부분으로 적습니다.
       switch --best        한도에 닿지 않은 다른 계정 가운데 5H 사용률이 가장 낮은 계정으로 전환합니다.
+      rc list              RC 폴더 목록과 폴더마다 Remote Control 서버 상태, ~/code의 다른 저장소를 보입니다.
+      rc on <폴더>         폴더를 RC 폴더 목록에 넣습니다. rota가 그 폴더의 Remote Control 서버를 띄우고
+                           지킵니다. 폴더는 ~/code 아래 이름이나 경로로 적고, git 저장소여야 합니다.
+      rc off <폴더>        폴더를 RC 폴더 목록에서 빼고 rota가 띄운 서버를 멈춥니다.
+      auto on|off          이 맥의 자동 전환을 켜고 끕니다. 켜 두면 지금 계정의 5H나 WK가 100%일 때
+                           CLI 로그인이 저장된 다음 순번 계정으로 스스로 넘어갑니다.
       help                 이 안내.
 
     옵션:
@@ -452,6 +507,8 @@ public enum AgentCommand {
     종료 코드:
       0  성공             1  오류나 실패한 전환
       2  거절             3  메뉴 막대 앱에 닿지 못했거나 켜지 못함
+
+    전환, RC 폴더 목록, 자동 전환을 바꾸는 명령은 메뉴 막대 앱이 하고, 읽는 명령은 앱이 꺼져 있어도 됩니다.
 
     계정 추가와 빼기는 설정 창에서 합니다. 어떤 출력에도 로그인 정보가 없습니다.
     """

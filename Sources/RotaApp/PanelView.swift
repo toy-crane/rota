@@ -3,21 +3,27 @@ import SwiftUI
 
 struct PanelActions {
     var select: (String) -> Void = { _ in }
+    var setAutoSwitch: (Bool) -> Void = { _ in }
+    var setFolder: (String, Bool) -> Void = { _, _ in }
+    var chooseFolder: () -> Void = {}
     var openSettings: () -> Void = {}
     var checkForUpdates: () -> Void = {}
     var quit: () -> Void = {}
 }
 
-/// The menu bar panel, shaped like macOS's Wi-Fi menu (the approved "첫 화면" and "펼쳤을 때"):
-/// the signed-in account, the other accounts, then "rota 설정…" and "rota 종료". It sits on the system's
-/// panel material; the system accent draws the bars and the current account, red only a reached limit.
+/// The menu bar panel, shaped like macOS's Wi-Fi menu (the approved "첫 화면", "펼쳤을 때" and "문제가 생겼을 때"):
+/// the automatic switch, the signed-in account, the other accounts, the Remote Control folders, then "rota 설정…"
+/// and "rota 종료". It sits on the system's panel material; the system accent draws the bars, the switches and the
+/// current account, red only a reached limit, yellow only a folder waiting for a person.
 struct PanelView: View {
     let state: PanelState
+    var keeper = KeeperPanel.empty
     /// The newer version the update notice offers; nil hides its line.
     var update: String?
     var batonRunning = false
     var actions = PanelActions()
     @State var expanded = false
+    @State var foldersExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -27,6 +33,8 @@ struct PanelView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, PanelMetrics.inset).padding(.top, 8).padding(.bottom, 2)
             }
+            AutoSwitchSection(keeper: keeper, setAutoSwitch: actions.setAutoSwitch)
+            PanelDivider()
             if let current = state.current {
                 SectionHeader("지금 계정")
                 CurrentAccountRow(row: current, expanded: $expanded)
@@ -46,6 +54,8 @@ struct PanelView: View {
                     .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 10)
                 PanelDivider()
             }
+            RemoteControlSection(keeper: keeper, expanded: $foldersExpanded, actions: actions)
+            PanelDivider()
             if let update {
                 MenuRow(action: actions.checkForUpdates) {
                     Text("새 버전 \(update) 설치…")
@@ -198,6 +208,13 @@ private struct OtherAccountRow: View {
                     .font(.system(size: 13))
                     .foregroundStyle(row.isAtLimit ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimit(1).truncationMode(.tail)
+                if row.isNext {
+                    Text("다음")
+                        .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 7).padding(.vertical, 1.5)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.16)))
+                        .help("지금 계정이 한도에 닿으면 자동 전환이 이 계정으로 넘어갑니다.")
+                }
                 if row.isCLI {
                     Text("CLI")
                         .font(.system(size: 9.5, weight: .semibold))
@@ -223,7 +240,7 @@ private struct OtherAccountRow: View {
         .disabled(!enabled)
         .onHover { hovering = $0 }
         .help(row.failureReason ?? "")
-        .accessibilityLabel("\(row.name), 5H \(row.session.percent), WK \(row.week.percent)\(row.isAtLimit ? ", 한도에 닿음" : "")")
+        .accessibilityLabel("\(row.name)\(row.isNext ? ", 다음 순번" : ""), 5H \(row.session.percent), WK \(row.week.percent)\(row.isAtLimit ? ", 한도에 닿음" : "")")
     }
 
     /// "8% · 34%": only a reached number turns red.
@@ -252,5 +269,117 @@ private struct MenuRow<Label: View>: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+    }
+}
+
+/// "자동 전환" with its switch, and under it what last happened (approved "첫 화면" and "문제가 생겼을 때").
+private struct AutoSwitchSection: View {
+    let keeper: KeeperPanel
+    let setAutoSwitch: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("자동 전환").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Toggle("자동 전환", isOn: Binding(get: { keeper.autoSwitch }, set: setAutoSwitch))
+                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                    .help("켜 두면 지금 계정의 5H나 WK가 100%일 때 CLI 로그인이 저장된 다음 순번 계정으로 스스로 넘어갑니다.")
+            }
+            ForEach(Array(keeper.lines.enumerated()), id: \.offset) { _, line in
+                Text(line.text)
+                    .font(.system(size: 11, weight: line.emphasized ? .semibold : .regular))
+                    .foregroundStyle(line.emphasized ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, PanelMetrics.inset).padding(.top, 7).padding(.bottom, 2)
+    }
+}
+
+/// The folder in a tinted circle, as in the approved screens.
+private struct FolderBadge: View {
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.accentColor.opacity(0.14))
+            Image(systemName: "folder").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.accentColor)
+        }
+        .frame(width: 24, height: 24)
+    }
+}
+
+/// Yellow for a folder waiting for a person, the only place the panel uses it.
+let attentionYellow = Color(nsColor: NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.72, green: 0.53, blue: 0.0, alpha: 1)
+})
+
+/// The Remote Control section: the folders that are on with their state and switch, then "다른 폴더 N개",
+/// which opens the other `~/code` repositories and "다른 폴더 선택…" (approved "펼쳤을 때").
+private struct RemoteControlSection: View {
+    let keeper: KeeperPanel
+    @Binding var expanded: Bool
+    let actions: PanelActions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader("Remote Control")
+            ForEach(keeper.folders) { row in
+                HStack(alignment: .top, spacing: 10) {
+                    FolderBadge()
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        if let state = row.state {
+                            Text(state)
+                                .font(.system(size: 11, weight: row.needsPerson ? .semibold : .regular))
+                                .foregroundStyle(row.needsPerson ? AnyShapeStyle(attentionYellow) : AnyShapeStyle(.secondary))
+                        }
+                        if let hint = row.hint {
+                            Text(hint).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    Toggle(row.name, isOn: Binding(get: { true }, set: { actions.setFolder(row.path, $0) }))
+                        .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                }
+                .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
+            }
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text(keeper.folders.isEmpty ? "폴더 \(keeper.otherFolders.count)개" : "다른 폴더 \(keeper.otherFolders.count)개")
+                        .font(.system(size: 13))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                }
+                .padding(.horizontal, PanelMetrics.inset - PanelMetrics.highlightInset)
+                .frame(height: 26)
+                .contentShape(Rectangle())
+                .padding(.horizontal, PanelMetrics.highlightInset)
+            }
+            .buttonStyle(.plain)
+            if expanded {
+                let rows = ForEach(keeper.otherFolders) { row in
+                    HStack {
+                        Text(row.name).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 6)
+                        Toggle(row.name, isOn: Binding(get: { false }, set: { actions.setFolder(row.path, $0) }))
+                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                    }
+                    .padding(.leading, PanelMetrics.inset + 34).padding(.trailing, PanelMetrics.inset)
+                    .frame(height: 26)
+                }
+                if keeper.otherFolders.count > 8 {
+                    ScrollView { VStack(spacing: 0) { rows } }.frame(height: 8 * 26)
+                } else {
+                    rows
+                }
+                MenuRow(action: actions.chooseFolder) { Text("다른 폴더 선택…") }
+                    .padding(.leading, 34)
+            }
+        }
     }
 }

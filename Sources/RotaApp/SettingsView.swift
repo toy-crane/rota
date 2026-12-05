@@ -1,7 +1,7 @@
 import RotaCore
 import SwiftUI
 
-enum SettingsTab: String { case general, accounts }
+enum SettingsTab: String { case general, accounts, remoteControl }
 
 /// What the settings window shows; plain values so the window can be drawn for review without live data.
 struct SettingsState {
@@ -14,6 +14,9 @@ struct SettingsState {
     var commandLineInstalled = false
     var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "개발 빌드"
     var canCheckForUpdates = false
+    var keeper = KeeperPanel.empty
+    /// The account the automatic switch would pick next, by name.
+    var nextName: String?
 }
 
 struct SettingsActions {
@@ -28,10 +31,12 @@ struct SettingsActions {
     var setMenuBarContent: (MenuBarContent) -> Void = { _ in }
     var installCommandLine: () -> Void = {}
     var checkForUpdates: () -> Void = {}
+    var setAutoSwitch: (Bool) -> Void = { _ in }
+    var setFolder: (String, Bool) -> Void = { _, _ in }
+    var chooseFolder: () -> Void = {}
 }
 
-/// The settings window ("rota 설정"): the General and Accounts tabs of the approved "설정 창".
-/// The Remote Control tab comes with rota-keeper.
+/// The settings window ("rota 설정"): the General, Accounts and Remote Control tabs of the approved "설정 창".
 struct SettingsView: View {
     let state: SettingsState
     var actions = SettingsActions()
@@ -44,6 +49,9 @@ struct SettingsView: View {
             }
             Tab("계정", systemImage: "person.2", value: SettingsTab.accounts) {
                 AccountsTab(state: state, actions: actions)
+            }
+            Tab("Remote Control", systemImage: "iphone.and.arrow.forward", value: SettingsTab.remoteControl) {
+                RemoteControlTab(state: state, actions: actions)
             }
         }
         .frame(width: 480)
@@ -243,5 +251,54 @@ private struct CLISignInBox: View {
     private func send() {
         actions.submitCode(code)
         code = ""
+    }
+}
+
+/// The folder list and the automatic switch's rules: what the panel shows, with room to read the rules.
+private struct RemoteControlTab: View {
+    let state: SettingsState
+    let actions: SettingsActions
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("자동 전환", isOn: Binding(get: { state.keeper.autoSwitch }, set: actions.setAutoSwitch))
+                if state.keeper.autoSwitch {
+                    LabeledContent("다음 순번") { Text(state.nextName ?? "없음").foregroundStyle(.secondary) }
+                }
+                Text("""
+                지금 계정의 5H나 WK 사용량이 100%가 되면, CLI 로그인이 저장된 계정 가운데 한도에 닿지 않고 5H 사용률이 가장 \
+                낮은 계정으로 넘어갑니다. 2분 안에 읽은 사용량으로만 움직이고, Fable 같은 모델별 주간 한도는 기준이 아닙니다. \
+                2분 안에 일한 세션이 있으면 조용해질 때까지 기다리되 10분을 넘기지 않습니다. 실패하면 이전 계정으로 되돌리고 \
+                30분 동안 쉽니다. 이전 계정의 한도가 풀려도 저절로 돌아가지 않습니다. 이 맥에서만 켜집니다.
+                """)
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("자동 전환") }
+
+            Section {
+                ForEach(state.keeper.folders + state.keeper.otherFolders) { row in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.name)
+                            if let status = row.state {
+                                Text(row.hint.map { "\(status) · \($0)" } ?? status)
+                                    .font(.system(size: 11, weight: row.needsPerson ? .semibold : .regular))
+                                    .foregroundStyle(row.needsPerson ? AnyShapeStyle(attentionYellow) : AnyShapeStyle(.secondary))
+                            }
+                        }
+                        Spacer()
+                        Toggle(row.name, isOn: Binding(get: { row.isOn }, set: { actions.setFolder(row.path, $0) }))
+                            .toggleStyle(.switch).labelsHidden()
+                    }
+                }
+                HStack {
+                    Button("다른 폴더 선택…", action: actions.chooseFolder)
+                    Spacer()
+                }
+                Text("켜 둔 폴더마다 rota가 Remote Control 서버를 띄우고, 멈추면 다시 띄우며, 전환하면 새 계정으로 다시 띄웁니다. 세션마다 새 worktree에서 auto 권한 모드로 일합니다. 폴더가 하나라도 켜져 있으면 맥이 한가해도 잠들지 않습니다.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("RC 폴더") }
+        }
+        .formStyle(.grouped)
     }
 }

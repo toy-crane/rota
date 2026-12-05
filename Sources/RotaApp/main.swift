@@ -3,6 +3,11 @@ import RotaCore
 
 let arguments = CommandLine.arguments
 
+// rota --rc-carry <claude> …: holds the terminal of a conversation reopened after a switch (docs/specs/rota-keeper).
+if let index = arguments.firstIndex(of: CarryOptions.holderFlag) {
+    exit(CarryHolder.run(Array(arguments[(index + 1)...])))
+}
+
 // --snapshot <dir>: draws the panel, the settings window and the menu bar item with sample accounts, for review.
 if let index = arguments.firstIndex(of: "--snapshot"), index + 1 < arguments.count {
     MainActor.assumeIsolated { renderSnapshots(to: URL(fileURLWithPath: arguments[index + 1])) }

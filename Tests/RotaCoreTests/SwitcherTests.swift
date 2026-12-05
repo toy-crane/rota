@@ -48,6 +48,19 @@ struct SwitcherTests {
         #expect(f.configAccount == B)
     }
 
+    // Spec, after a switch 3 and 4 (acceptance 10 and 16): sessions rota's servers ran are reopened as Remote
+    // Control sessions, never in Claude Desktop; every other Remote Control session is still handed over.
+    @Test func sessionsRotasServersRanAreKeptFromClaudeDesktop() async throws {
+        let (f, b) = try twoSavedAccounts()
+        try f.registerRemoteSession("aaaa1111-1111-4111-8111-111111111111", slot: 1)
+        try f.registerRemoteSession("bbbb2222-2222-4222-8222-222222222222", slot: 2)
+
+        let result = await f.switcher.switchTo(b, keepFromDesktop: ["aaaa1111-1111-4111-8111-111111111111"])
+
+        #expect(result.error == nil)
+        #expect(f.fake.links.map(\.absoluteString) == ["claude://resume?session=bbbb2222-2222-4222-8222-222222222222"])
+    }
+
     @Test func aRemoteControlSessionClaudeAlreadyListsIsNotOpenedAgain() async throws {
         let (f, b) = try twoSavedAccounts()
         try f.registerRemoteSession(s1)

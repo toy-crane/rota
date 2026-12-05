@@ -47,7 +47,55 @@ func renderSnapshots(to folder: URL) {
         ("panel-update-baton", AnyView(PanelView(state: panel(usage), update: "0.2.0", batonRunning: true))),
         ("panel-empty", AnyView(PanelView(state: PanelState.make(accounts: [], current: nil, usage: [:], phase: .idle, now: now)))),
     ]
-    for (name, view) in panels {
+    // rota-keeper: the approved "첫 화면", "펼쳤을 때" and "문제가 생겼을 때", plus a failed automatic switch.
+    let today1430 = Calendar.current.date(bySettingHour: 14, minute: 30, second: 0, of: now)!
+    let today1420 = Calendar.current.date(bySettingHour: 14, minute: 20, second: 0, of: now)!
+    let code = URL(fileURLWithPath: "/Users/me/code")
+    let repos = ["arrowly", "claude-code-playbook", "claude-desktop-baton", "dearly", "dotfiles", "ember", "fieldnotes",
+                 "glyph", "harbor", "nexus", "orbit", "quill"].map { code.appendingPathComponent($0) }
+    func rcFolder(_ name: String) -> RCFolder { RCFolder(path: code.appendingPathComponent(name).path, addedAt: 0) }
+    let names = displayNames(three)
+    var calm = KeeperState()
+    calm.autoSwitch = true
+    // An hour old: "마지막 13:20 · toycrane3 → toycrane1".
+    calm.lastSwitch = AutoSwitchEvent(at: today1420.addingTimeInterval(-3600), from: id(3), to: id(1), reason: .session)
+    let nexusRunning = [RCServerView(folder: rcFolder("nexus"), state: .running, account: id(1))]
+    func keeper(_ state: KeeperState, next: String?, servers: [RCServerView], decision: AutoSwitchDecision = .belowLimit) -> KeeperPanel {
+        KeeperPanel.make(state: state, decision: decision, next: next, servers: servers, candidates: repos, names: names, now: today1430)
+    }
+    let calmKeeper = keeper(calm, next: id(2), servers: nexusRunning)
+    let calmPanel = PanelState.make(accounts: three, current: current, usage: usage, phase: .idle, now: now, next: calmKeeper.next)
+    let expandedPanel = PanelState.make(accounts: three, current: current, usage: expandedUsage, phase: .idle, now: now, next: calmKeeper.next)
+
+    var justSwitched = KeeperState()
+    justSwitched.autoSwitch = true
+    justSwitched.lastSwitch = AutoSwitchEvent(at: today1420, from: id(1), to: id(2), reason: .session, carried: 2)
+    var afterUsage = usage
+    afterUsage[id(1)] = UsageEntry(usage: Usage(session: bucket(100, 40 * 60), week: bucket(54, thursday)))
+    afterUsage[id(2)] = UsageEntry(usage: Usage(session: bucket(8, 4 * 3600 + 40 * 60), week: bucket(34, thursday)))
+    afterUsage[id(3)] = UsageEntry(usage: Usage(session: bucket(62, 3 * 3600), week: bucket(70, thursday)))
+    let problemKeeper = keeper(justSwitched, next: id(3), servers: [
+        RCServerView(folder: rcFolder("nexus"), state: .running, account: id(2)),
+        RCServerView(folder: rcFolder("dearly"), state: .needsTrust)])
+    let problemPanel = PanelState.make(accounts: three, current: Identity(account: id(2), org: org), usage: afterUsage, phase: .idle,
+                                       now: now, next: problemKeeper.next)
+
+    var failed = calm
+    failed.lastFailure = AutoSwitchFailure(at: today1420, from: id(1), to: id(2), reason: .session,
+                                           message: "Claude가 계정을 확인하지 않았습니다. 로그인 화면이 보이면 저장된 로그인이 만료된 것입니다.", putBack: true)
+    failed.pausedUntil = today1420.addingTimeInterval(1800)
+    var limited = usage
+    limited[id(1)] = UsageEntry(usage: Usage(session: bucket(100, 30 * 60), week: bucket(18, thursday)))
+    let failedKeeper = keeper(failed, next: id(2), servers: nexusRunning)
+    let failedPanel = PanelState.make(accounts: three, current: current, usage: limited, phase: .idle, now: now, next: failedKeeper.next)
+
+    let keeperPanels: [(String, AnyView)] = [
+        ("panel-keeper", AnyView(PanelView(state: calmPanel, keeper: calmKeeper))),
+        ("panel-keeper-expanded", AnyView(PanelView(state: expandedPanel, keeper: calmKeeper, expanded: true, foldersExpanded: true))),
+        ("panel-keeper-problem", AnyView(PanelView(state: problemPanel, keeper: problemKeeper))),
+        ("panel-keeper-failed", AnyView(PanelView(state: failedPanel, keeper: failedKeeper))),
+    ]
+    for (name, view) in panels + keeperPanels {
         // The system draws the panel on its own material; a plain window background stands in for it here.
         write(view.background(Color(nsColor: .windowBackgroundColor)), name: name, folder: folder)
     }
@@ -59,6 +107,7 @@ func renderSnapshots(to folder: URL) {
         ("settings-accounts", .accounts, SettingsState(rows: rows, batonAccounts: 5, version: "0.1.0", canCheckForUpdates: true)),
         ("settings-accounts-cli-sign-in", .accounts, SettingsState(rows: rows, cliSignIn: waiting, batonAccounts: 5, version: "0.1.0")),
         ("settings-general", .general, SettingsState(rows: rows, version: "0.1.0", canCheckForUpdates: true)),
+        ("settings-remote-control", .remoteControl, SettingsState(rows: rows, version: "0.1.0", keeper: problemKeeper, nextName: "ODD · toycrane3")),
     ]
     for (name, tab, state) in settings {
         write(SettingsView(state: state, tab: .constant(tab)).background(Color(nsColor: .windowBackgroundColor)), name: name, folder: folder)
@@ -72,6 +121,8 @@ func renderSnapshots(to folder: URL) {
         ("menubar-usage-limit", MenuBarImage.usage("100%", dimmed: false)),
         ("menubar-icon", MenuBarImage.resting),
         ("menubar-switching", MenuBarImage.spinner[3]),
+        ("menubar-usage-dot", MenuBarImage.usage("8%", dimmed: false, dot: true)),
+        ("menubar-icon-dot", MenuBarImage.restingWithDot),
     ]
     for (name, image) in items { writeMenuBar(image, name: name, folder: folder) }
     if let icon = AppIcon.image(size: 256), let tiff = icon.tiffRepresentation,
@@ -125,3 +176,4 @@ private func writeMenuBar(_ image: NSImage, name: String, folder: URL) {
         print(file.path)
     }
 }
+

@@ -58,23 +58,25 @@ public final class Switcher: @unchecked Sendable {
 
     /// Quit Claude, re-save the outgoing sign-in, sync sessions, put the target's sign-in
     /// in place, reopen Claude, wait for it to confirm the target account, then hand it the
-    /// running Remote Control sessions it has no record of.
-    public func switchTo(_ target: SavedAccount, progress: @Sendable (SwitchStep) -> Void = { _ in }) async -> SwitchResult {
+    /// running Remote Control sessions it has no record of. Sessions in `keepFromDesktop` (the ones rota's own
+    /// servers ran, reopened as Remote Control sessions instead) are never handed to Claude Desktop.
+    public func switchTo(_ target: SavedAccount, keepFromDesktop: Set<String> = [],
+                         progress: @Sendable (SwitchStep) -> Void = { _ in }) async -> SwitchResult {
         let outgoing = ClaudeLog.current(claude.log)
         if outgoing?.account == target.accountId && app.isRunning { return SwitchResult(previous: outgoing) }
         var result = await restart(into: target.signIn, expecting: target.accountId, outgoing: outgoing, progress: progress)
         // The CLI follows only once Claude has confirmed the target, so a failed switch never splits them.
         if result.error == nil, let cli { result.cli = cli.follow(target) }
-        if result.error == nil { result.remoteOpened = await handOverRemoteSessions() }
+        if result.error == nil { result.remoteOpened = await handOverRemoteSessions(except: keepFromDesktop) }
         return result
     }
 
     /// Remote Control sessions are listed by the account that started their server and have no record
     /// to sync. Once Claude is open on the target, each one without a record is opened with the link
     /// `/desktop` uses; Claude writes the record itself, and every later switch syncs it like any other.
-    private func handOverRemoteSessions() async -> [RemoteSession] {
+    private func handOverRemoteSessions(except kept: Set<String>) async -> [RemoteSession] {
         let waiting = RemoteSessions.notInClaudeDesktop(RemoteSessions.running(registry: claude.cliSessions),
-                                                        sessionsRoot: claude.sessionsRoot)
+                                                        sessionsRoot: claude.sessionsRoot).filter { !kept.contains($0.sessionId) }
         var opened: [RemoteSession] = []
         for session in waiting {
             guard let link = session.desktopLink else { continue }

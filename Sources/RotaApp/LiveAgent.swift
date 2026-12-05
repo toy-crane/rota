@@ -26,7 +26,21 @@ enum LiveAgent {
                                    remoteSessions: RemoteSessions.running(registry: claude.cliSessions))
             },
             requestSwitch: { request, wait in await requestSwitch(request, wait: wait, socket: paths.controlSocket) },
-            cli: CLIAccounts(paths: .live, credentials: SecurityCLICredentials(), saved: KeychainSecrets(), store: store))
+            cli: CLIAccounts(paths: .live, credentials: SecurityCLICredentials(), saved: KeychainSecrets(), store: store),
+            keeper: { keeperFacts(paths: paths, claude: claude) })
+    }
+
+    /// rota-keeper's files as the menu bar app last wrote them, with each process checked again.
+    static func keeperFacts(paths: AppPaths, claude: ClaudePaths) -> KeeperFacts {
+        let folders = RCFolderStore(file: paths.rcFolders)
+        let table = LiveProcessTable()
+        let listed = Set(folders.all().map(\.path))
+        return KeeperFacts(
+            folders: RCSupervisor.readViews(folders: folders, stateFile: paths.rcServers, table: table),
+            candidates: GitRepository.candidates(in: Home.url.appendingPathComponent("code")).filter { !listed.contains(Paths.canonical($0)) },
+            carried: CarryOver.readSessions(stateFile: paths.rcCarried, table: table),
+            state: KeeperStore(file: paths.keeper).load(),
+            recentConversations: RecentActivity.conversations(projects: claude.projects))
     }
 
     /// Hands the switch to the menu bar app, launching it first when nothing is listening.
