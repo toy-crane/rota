@@ -57,6 +57,17 @@ public struct AppPaths: Sendable {
     /// Where the menu bar app listens for switches asked for on the command line.
     public var controlSocket: URL { root.appendingPathComponent("control.sock") }
 
+    /// The RC folder list.
+    public var rcFolders: URL { root.appendingPathComponent("rc-folders.json") }
+    /// rota's record of each folder's server, so a restarted rota takes them back.
+    public var rcServers: URL { root.appendingPathComponent("rc-servers.json") }
+    /// The conversations rota reopened after a switch.
+    public var rcCarried: URL { root.appendingPathComponent("rc-carried.json") }
+    /// What servers and reopened conversations print.
+    public var rcLogs: URL { root.appendingPathComponent("rc-logs") }
+    /// This Mac's automatic-switch setting and what it last did.
+    public var keeper: URL { root.appendingPathComponent("keeper.json") }
+
     public init(root: URL) { self.root = root }
 
     /// Temporary Claude Code config folders for receiving an added account's CLI sign-in; each is removed after use.
