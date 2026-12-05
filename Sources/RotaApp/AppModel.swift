@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import Observation
 import RotaCore
 import ServiceManagement
@@ -14,6 +15,11 @@ final class AppModel {
     let usageCache: UsageCache
     let cli: CLIAccounts
     let updater = AppUpdater()
+    /// rota-keeper: the RC folder list and its servers, conversations reopened after a switch, the automatic switch.
+    let keeper: Keeper
+    let rules = AutoSwitchRules()
+    /// The environment servers and reopened conversations start with, read from the login shell once at launch.
+    let launchEnvironment = LaunchEnvironmentCache()
 
     private(set) var accounts: [SavedAccount] = []
     private(set) var current: Identity?
@@ -45,8 +51,19 @@ final class AppModel {
     /// The signed-in account the person removed: not saved again on its own while Claude stays on it.
     @ObservationIgnored private var removedSignedIn: String?
 
+    // rota-keeper (AppModel+Keeper.swift)
+    var keeperState = KeeperState()
+    var servers: [RCServerView] = []
+    var codeRepositories: [URL] = []
+    var decision: AutoSwitchDecision = .off
+    @ObservationIgnored var keeperTimer: Timer?
+    @ObservationIgnored var sleepAssertion: UInt32 = 0
+    @ObservationIgnored var pathMonitor: NWPathMonitor?
+    @ObservationIgnored var networkWasDown = false
+    @ObservationIgnored var wakeObserver: NSObjectProtocol?
+
     var panel: PanelState {
-        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
+        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState, next: keeperPanel.next)
     }
     var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSaved) }
     /// A switch, an account add, or an update about to quit the app: no new switch may start.
@@ -64,6 +81,7 @@ final class AppModel {
         switcher = Switcher(claude: claude, paths: paths, store: store, app: LiveClaude(), cli: cli)
         client = UsageClient(userAgent: ClaudeKeychain.userAgent(claudeApp: LiveClaude.appURL), key: { try ClaudeKeychain.cookieKey() })
         usageCache = UsageCache(file: paths.usageCache)
+        keeper = Self.makeKeeper(paths: paths, claude: claude, cli: cli, environment: launchEnvironment)
     }
 
     func start() {
@@ -82,7 +100,7 @@ final class AppModel {
         updater.start()
         tick()
         refreshCLI()
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 // A held update relaunch goes ahead only from this timer, never from tick() itself: a switch
                 // calls tick() as it ends, before its result alert (and put back) is shown.
@@ -90,6 +108,10 @@ final class AppModel {
                 self?.tick()
             }
         }
+        // Common modes keep the Mac minded while an alert waits for a person who is not there.
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        startKeeper()
         DispatchQueue.main.async { self.firstRun() }
     }
 
@@ -123,16 +145,19 @@ final class AppModel {
         accounts = store.all()
         usage = usage.filter { id, _ in accounts.contains { $0.accountId == id } }
         refreshUsage(panelOpening: false)
+        evaluateAutoSwitch()
     }
 
     func panelOpened() {
         now = Date()
+        keeperPanelOpened()
         updater.panelOpened()
         refreshCLI()
         refreshUsage(panelOpening: true)
     }
 
     func settingsOpened() {
+        refreshCodeRepositories()
         launchAtLogin = SMAppService.mainApp.status == .enabled
         commandLineInstalled = CommandLineTool.state == .installed
         batonAccounts = BatonImport.accounts(.live).count
@@ -165,7 +190,7 @@ final class AppModel {
     }
 
     /// Saves the CLI's sign-in when it belongs to a saved account (a `/login` in a terminal), and reads who the CLI is on.
-    private func refreshCLI() {
+    func refreshCLI() {
         cli.saveCurrent()
         cliState = cli.current()
         cliSaved = cli.accountsWithSavedSignIn()
@@ -199,9 +224,21 @@ final class AppModel {
         startSwitch(to: id)
     }
 
-    /// A switch asked for on the command line: refused where the panel would ask, otherwise run as a click.
+    /// A change asked for on the command line. A switch is refused where the panel would ask, otherwise run as a
+    /// click; the RC folder list and the automatic switch change as the panel's switches change them.
     /// The outcome goes back to the command before any alert is shown.
     private func handle(_ request: ControlRequest, _ reply: ControlReply) {
+        switch request.action {
+        case .switchAccount: break
+        case .rcOn, .rcOff:
+            let error = setFolder(request.folder ?? "", on: request.action == .rcOn, showErrors: false)
+            reply.send(.done(error: error))
+            return
+        case .autoOn, .autoOff:
+            setAutoSwitch(request.action == .autoOn)
+            reply.send(.done(error: nil))
+            return
+        }
         current = ClaudeLog.current(claude.log)
         batonRunning = BatonApp.isRunning
         if let refusal = SwitchGate.refusal(for: request, busy: isBusy, current: current?.account,
@@ -215,21 +252,39 @@ final class AppModel {
         startSwitch(to: request.accountId) { result in reply.send(.done(error: result.error?.message)) }
     }
 
-    private func startSwitch(to id: String, onFinish: ((SwitchResult) -> Void)? = nil) {
+    /// How a switch began: a click or a command, rota's own automatic switch, or rota putting back the account an
+    /// automatic switch failed to leave. Only a click or a command shows alerts.
+    enum SwitchOrigin { case person, automatic(from: String, reason: LimitReason), putBack }
+
+    func startSwitch(to id: String, origin: SwitchOrigin = .person, onFinish: ((SwitchResult) -> Void)? = nil) {
         guard let target = store.load(id) else { return }
         phase = .switching(accountId: id)
+        // The conversations rota's servers run at the moment the switch begins.
+        let plan = keeper.plan()
         Task {
-            let result = await switcher.switchTo(target)
+            let result = await switcher.switchTo(target, keepFromDesktop: plan.sessionIds)
+            // Once the CLI has moved, rota's servers follow it and their conversations are reopened there.
+            let carried = await keeper.follow(plan, cliMoved: result.error == nil && result.cli == .moved)
             phase = .idle
             usage[id]?.lastAttempt = nil
             tick()
             refreshCLI()
+            keeperTick()
             onFinish?(result)
+            switch origin {
+            case .automatic(let from, let reason):
+                finishAutomaticSwitch(from: from, to: id, reason: reason, result: result, carried: carried)
+                return
+            case .putBack:
+                if let error = result.error { recordPutBackFailure(error.message) }
+                return
+            case .person: break
+            }
             if let error = result.error {
                 let previous = result.previous?.account
                 let putBack = result.signInChanged ? previous.flatMap { $0 != id && store.load($0) != nil ? name($0) : nil } : nil
                 if show(Alerts.switchFailed(to: name(id), message: error.message, putBack: putBack)) == 0,
-                   putBack != nil, let previous, !BatonApp.isRunning {
+                   putBack != nil, let previous, !BatonApp.isRunning, !isBusy {
                     startSwitch(to: previous)
                 }
             } else {
@@ -395,7 +450,7 @@ final class AppModel {
 
     // MARK: helpers
 
-    private func name(_ id: String) -> String {
+    func name(_ id: String) -> String {
         displayNames(accounts)[id] ?? "계정 \(id.prefix(8))"
     }
 
@@ -418,7 +473,7 @@ final class AppModel {
 
     /// Shows an alert and returns the index of the button chosen.
     @discardableResult
-    private func show(_ content: AlertContent) -> Int {
+    func show(_ content: AlertContent) -> Int {
         let alert = NSAlert()
         alert.icon = AppIcon.image(size: 128)
         alert.messageText = content.title
@@ -431,7 +486,7 @@ final class AppModel {
     }
 
     /// Closes the menu bar panel so an alert or a restart of Claude is not hidden behind it.
-    private func closePanel() {
+    func closePanel() {
         NSApp.windows.filter { $0.isVisible && $0.className.contains("MenuBarExtra") }.forEach { $0.orderOut(nil) }
     }
 }

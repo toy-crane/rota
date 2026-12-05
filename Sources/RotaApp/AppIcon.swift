@@ -88,9 +88,10 @@ enum MenuBarImage {
     static let height: CGFloat = 18
     static let iconSize: CGFloat = 18
 
-    static func icon(turn: Double = 0) -> NSImage {
+    static func icon(turn: Double = 0, dot: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: iconSize, height: height), flipped: false) { rect in
             RotaMark.draw(in: rect, lineWidth: 1.6, turn: turn)
+            if dot { drawDot(iconRect: rect) }
             return true
         }
         image.isTemplate = true
@@ -99,6 +100,21 @@ enum MenuBarImage {
     }
 
     static let resting = icon()
+    static let restingWithDot = icon(dot: true)
+
+    /// The problem dot: a small filled circle at the mark's top right with a clear ring around it, so it reads by its
+    /// shape in a monochrome template image (no color, docs/specs/rota-keeper/spec.md).
+    static func drawDot(iconRect rect: CGRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let center = CGPoint(x: rect.maxX - 2.5, y: rect.maxY - 2.5)
+        context.saveGState()
+        context.setBlendMode(.clear)
+        context.fillEllipse(in: CGRect(x: center.x - 3.6, y: center.y - 3.6, width: 7.2, height: 7.2))
+        context.setBlendMode(.normal)
+        context.setFillColor(NSColor.black.cgColor)
+        context.fillEllipse(in: CGRect(x: center.x - 2.5, y: center.y - 2.5, width: 5, height: 5))
+        context.restoreGState()
+    }
 
     /// Frames of the turning mark, one full turn. `MenuBarExtra` flattens a label into one still image,
     /// so the label swaps these images instead of animating.
@@ -106,7 +122,7 @@ enum MenuBarImage {
     static let spinner: [NSImage] = (0..<spinnerFrameCount).map { icon(turn: Double($0) / Double(spinnerFrameCount)) }
 
     /// The mark and a percent; a dimmed percent is drawn at lower opacity, which a template image keeps.
-    static func usage(_ text: String, dimmed: Bool) -> NSImage {
+    static func usage(_ text: String, dimmed: Bool, dot: Bool = false) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(dimmed ? 0.45 : 1)]
         let string = NSAttributedString(string: text, attributes: attributes)
@@ -114,6 +130,7 @@ enum MenuBarImage {
         let width = ceil(iconSize + gap + string.size().width)
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
             RotaMark.draw(in: CGRect(x: 0, y: 0, width: iconSize, height: height), lineWidth: 1.6)
+            if dot { drawDot(iconRect: CGRect(x: 0, y: 0, width: iconSize, height: height)) }
             let size = string.size()
             string.draw(at: CGPoint(x: iconSize + gap, y: (rect.height - size.height) / 2 + 0.5))
             return true

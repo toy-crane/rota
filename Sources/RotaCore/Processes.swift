@@ -229,7 +229,7 @@ public struct LiveProcessLauncher: ProcessLauncher {
 public enum LaunchEnvironment {
     static let removed = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_PROCESS_WRAPPER",
                           "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
-                          "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ROTA_HOME",
+                          "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ROTA_HOME", "ROTA_CLAUDE",
                           ProcessEntry.serverMarker, ProcessEntry.carryMarker]
 
     public static func make(base: [String: String], loginPath: String?, home: URL) -> [String: String] {

@@ -1,0 +1,238 @@
+import AppKit
+import IOKit.pwr_mgt
+import Network
+import RotaCore
+
+/// The login shell's environment for what rota starts, read once off the main thread.
+final class LaunchEnvironmentCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: [String: String]?
+
+    func get() -> [String: String] {
+        lock.lock(); defer { lock.unlock() }
+        return value ?? LaunchEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: nil, home: Home.url)
+    }
+
+    func load() {
+        let made = LaunchEnvironment.make(base: ProcessInfo.processInfo.environment, loginPath: LaunchEnvironment.loginShellPath(), home: Home.url)
+        lock.lock(); value = made; lock.unlock()
+    }
+}
+
+/// rota-keeper in the menu bar app: the RC folder list and its servers, the automatic switch, and what follows
+/// every switch (docs/specs/rota-keeper/spec.md).
+extension AppModel {
+    static func makeKeeper(paths: AppPaths, claude: ClaudePaths, cli: CLIAccounts, environment: LaunchEnvironmentCache) -> Keeper {
+        let table = LiveProcessTable()
+        let launcher = LiveProcessLauncher(table: table)
+        // ROTA_CLAUDE names a stand-in `claude` for trying rota-keeper on a sample ROTA_HOME without starting Claude Code.
+        let standIn = ProcessInfo.processInfo.environment["ROTA_CLAUDE"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+        let locate: @Sendable () -> URL? = { standIn ?? ClaudeCodeLocator.find(environment: environment.get()) }
+        let account: @Sendable () -> String? = { cli.current().identity?.account }
+        let supervisor = RCSupervisor(
+            folders: RCFolderStore(file: paths.rcFolders), stateFile: paths.rcServers, logDir: paths.rcLogs,
+            table: table, launcher: launcher, answers: ClaudeCodeAnswers(globalConfig: CLIPaths.live.globalConfig),
+            claude: locate, environment: { environment.get() },
+            createSessionInDir: { UserDefaults.standard.bool(forKey: RCServerOptions.createSessionInDirKey) },
+            cliAccount: account)
+        let carry = CarryOver(stateFile: paths.rcCarried, logDir: paths.rcLogs, registry: claude.cliSessions, table: table,
+                              launcher: launcher, holder: { Bundle.main.executableURL?.resolvingSymlinksInPath() },
+                              claude: locate, environment: { environment.get() }, cliAccount: account)
+        return Keeper(supervisor: supervisor, carry: carry, store: KeeperStore(file: paths.keeper))
+    }
+
+    var keeperPanel: KeeperPanel {
+        KeeperPanel.make(state: keeperState, decision: decision, next: nextInLine, servers: servers,
+                         candidates: codeRepositories, names: displayNames(accounts), now: now)
+    }
+
+    /// The usage the automatic switch may act on: fetched successfully, with when.
+    var readings: [String: UsageReading] {
+        usage.compactMapValues { entry in
+            guard entry.failure == nil, let value = entry.usage, let checked = entry.checked else { return nil }
+            return UsageReading(usage: value, readAt: checked)
+        }
+    }
+
+    var nextInLine: String? {
+        NextInLine.pick(from: accounts, current: current?.account, usage: readings, cliSaved: cliSaved)?.accountId
+    }
+
+    /// Servers start once the login shell's PATH is known, so their sessions find the person's tools.
+    func startKeeper() {
+        keeperState = keeper.store.load()
+        refreshCodeRepositories()
+        let environment = launchEnvironment
+        Task.detached {
+            environment.load()
+            await MainActor.run { self.keeperReady() }
+        }
+    }
+
+    private func keeperReady() {
+        keeperTick()
+        let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keeperTick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        keeperTimer = timer
+
+        // A server that gave up while the network was down, or while the Mac slept, tries again at once.
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let up = path.status == .satisfied
+            Task { @MainActor in
+                guard let self else { return }
+                if up && self.networkWasDown { self.keeper.supervisor.retryNow(); self.keeperTick() }
+                self.networkWasDown = !up
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "rota.network"))
+        pathMonitor = monitor
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keeper.supervisor.retryNow(); self?.keeperTick() }
+        }
+    }
+
+    /// At least once a minute: servers checked and started, reopened conversations checked.
+    func keeperTick() {
+        servers = keeper.tick()
+        keeperState = keeper.store.load()
+        updateSleepAssertion()
+    }
+
+    func refreshCodeRepositories() {
+        codeRepositories = GitRepository.candidates(in: Home.url.appendingPathComponent("code"))
+    }
+
+    func keeperPanelOpened() {
+        refreshCodeRepositories()
+        if keeperState.lastFailure != nil && !keeperState.failureSeen {
+            keeperState = keeper.store.update { $0.failureSeen = true }
+        }
+    }
+
+    // MARK: the RC folder list
+
+    /// Turns a folder on or off, as the panel's switches, the settings window and `rota rc on|off` do. Returns why a
+    /// folder could not be added; with `showErrors` that reason is also shown in an alert.
+    @discardableResult
+    func setFolder(_ path: String, on: Bool, showErrors: Bool = true) -> String? {
+        var failure: String?
+        if on {
+            do { try keeper.supervisor.turnOn(URL(fileURLWithPath: path)) } catch {
+                failure = error.message
+            }
+        } else {
+            keeper.supervisor.turnOff(path)
+        }
+        keeperTick()
+        if let failure, showErrors {
+            closePanel()
+            show(AlertContent(title: "폴더를 넣지 못했습니다", message: failure, buttons: ["확인"]))
+        }
+        return failure
+    }
+
+    /// "다른 폴더 선택…": any folder outside `~/code`.
+    func chooseFolder() {
+        closePanel()
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "RC 켜기"
+        panel.message = "Remote Control 서버를 계속 띄워 둘 git 저장소를 고르세요."
+        panel.directoryURL = Home.url.appendingPathComponent("code")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        setFolder(url.path, on: true)
+    }
+
+    /// Keeps the Mac from idle sleep while any folder is on.
+    private func updateSleepAssertion() {
+        let wanted = !keeper.supervisor.folders.all().isEmpty
+        if wanted, sleepAssertion == 0 {
+            var id: IOPMAssertionID = 0
+            if IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
+                                           "rota keeps Remote Control servers reachable" as CFString, &id) == kIOReturnSuccess {
+                sleepAssertion = id
+            }
+        } else if !wanted, sleepAssertion != 0 {
+            IOPMAssertionRelease(sleepAssertion)
+            sleepAssertion = 0
+        }
+    }
+
+    // MARK: the automatic switch
+
+    func setAutoSwitch(_ on: Bool) {
+        keeperState = keeper.store.update {
+            $0.autoSwitch = on
+            if !on { $0.waitingSince = nil }
+        }
+        evaluateAutoSwitch()
+    }
+
+    /// Run after each usage refresh: at a limit, it waits for quiet sessions, then switches on its own.
+    func evaluateAutoSwitch() {
+        let state = keeper.store.load()
+        keeperState = state
+        func decide(working: Int) -> AutoSwitchDecision {
+            rules.decide(state: state, now: now, current: current?.account, accounts: accounts, usage: readings,
+                         cliSaved: cliSaved, working: working, busy: isBusy || keeper.supervisor.isRestarting, batonRunning: batonRunning)
+        }
+        var result = decide(working: 0)
+        // Counting working sessions reads many files: only when a switch would otherwise start.
+        if case .switchNow = result {
+            result = decide(working: max(switcher.workingSessions(), RecentActivity.conversations(projects: claude.projects)))
+        }
+        decision = result
+        switch result {
+        case .waiting(_, _, let since, _):
+            if state.waitingSince == nil { keeperState = keeper.store.update { $0.waitingSince = since } }
+        case .switchNow(let target, let reason):
+            guard let from = current?.account else { return }
+            keeperState = keeper.store.update { $0.waitingSince = nil }
+            startSwitch(to: target, origin: .automatic(from: from, reason: reason))
+        case .busy:
+            break
+        default:
+            if state.waitingSince != nil { keeperState = keeper.store.update { $0.waitingSince = nil } }
+        }
+    }
+
+    /// No alert waits for a click: a failure puts the previous account back on its own and rests 30 minutes; the
+    /// failure stays in the panel and `rota status` for whoever looks later.
+    func finishAutomaticSwitch(from: String, to: String, reason: LimitReason, result: SwitchResult, carried: Int) {
+        let failure: String?
+        switch (result.error, result.cli) {
+        case (let error?, _): failure = error.message
+        case (nil, .failed(let message)?): failure = "CLI가 따라오지 못했습니다. \(message)"
+        case (nil, .notSaved?): failure = "이 계정의 CLI 로그인이 저장돼 있지 않아 CLI가 따라오지 못했습니다."
+        default: failure = nil
+        }
+        let now = Date()
+        guard let failure else {
+            keeperState = keeper.store.update {
+                $0.lastSwitch = AutoSwitchEvent(at: now, from: from, to: to, reason: reason, carried: carried)
+            }
+            return
+        }
+        // Claude Desktop is on the target only when its sign-in changed; then it goes back to where the CLI still is.
+        let putBack = result.signInChanged && store.load(from) != nil && !BatonApp.isRunning
+        keeperState = keeper.store.update {
+            $0.lastFailure = AutoSwitchFailure(at: now, from: from, to: to, reason: reason, message: failure, putBack: putBack)
+            $0.pausedUntil = now.addingTimeInterval(rules.pauseAfterFailure)
+            $0.failureSeen = false
+        }
+        if putBack { startSwitch(to: from, origin: .putBack) }
+    }
+
+    func recordPutBackFailure(_ message: String) {
+        keeperState = keeper.store.update {
+            $0.lastFailure?.putBack = false
+            if let failure = $0.lastFailure { $0.lastFailure?.message = failure.message + " 되돌리기도 실패했습니다: \(message)" }
+        }
+    }
+}
