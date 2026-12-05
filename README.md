@@ -4,14 +4,14 @@
 
 > **비공식 앱입니다.** rota는 Anthropic과 관계가 없고 Anthropic이 보증하지 않습니다. Claude 데스크톱과 Claude Code가 데이터를 저장하는 방식에 기대며, 그 방식은 문서화돼 있지 않아 업데이트마다 바뀔 수 있습니다.
 
-rota는 [Claude Desktop Baton](https://github.com/toy-crane/claude-desktop-baton)을 대신하는 새 앱입니다. 지금은 Baton이 하던 일을 갖춘 첫 단계([rota-foundation](docs/specs/rota-foundation/spec.md))까지 만들었고, 자동 전환과 Remote Control 서버 지키기([rota-keeper](docs/specs/rota-keeper/spec.md))는 다음 단계입니다.
+rota는 [Claude Desktop Baton](https://github.com/toy-crane/claude-desktop-baton)을 대신하는 새 앱입니다. Baton이 하던 일([rota-foundation](docs/specs/rota-foundation/spec.md))에 더해, 사람이 없는 맥을 위한 자동 전환과 Remote Control 서버 지키기([rota-keeper](docs/specs/rota-keeper/spec.md))를 갖췄습니다.
 
 ## 하는 일
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
-    <img src="docs/images/panel-light.png" alt="메뉴 막대 패널: 맨 위에 지금 계정 ODD · toycrane1과 5H, WK 막대, 그 아래 다른 계정 두 개의 사용률. 한도에 닿은 toycrane3은 흐리고 100%만 빨강이다. 맨 아래에 rota 설정…과 rota 종료가 있다." width="300">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-keeper-dark.png">
+    <img src="docs/images/panel-keeper-light.png" alt="메뉴 막대 패널: 맨 위에 자동 전환 스위치와 마지막 자동 전환 줄, 그 아래 지금 계정 ODD · toycrane1과 5H, WK 막대, 다른 계정 두 개의 사용률. toycrane2에 다음 배지가 붙고, 한도에 닿은 toycrane3은 흐리며 100%만 빨강이다. Remote Control 칸에 nexus가 실행 중으로 스위치와 함께 보이고, 다른 폴더 11개를 펼칠 수 있다. 맨 아래에 rota 설정…과 rota 종료가 있다." width="300">
   </picture>
 </p>
 
@@ -19,7 +19,11 @@ rota는 [Claude Desktop Baton](https://github.com/toy-crane/claude-desktop-baton
 - **한 번에 전환**: 다른 계정을 누르면 Claude 데스크톱을 닫고 Code 세션 기록을 맞춘 뒤 그 계정으로 다시 엽니다. 그 계정의 CLI 로그인이 저장돼 있으면 Claude Code CLI도 함께 넘어갑니다. 2분 안에 일한 세션이 있으면 먼저 묻고, 실패하면 알림에서 이전 계정으로 되돌릴 수 있습니다.
 - **계정 추가**: 설정 창의 계정 탭에서 "+ 계정 추가"를 누르면 Claude 데스크톱이 이 맥에서만 로그아웃된 채 다시 열립니다. 로그인하면 이어서 브라우저가 그 계정 이메일이 채워진 채 열리고, 허용하면 CLI 로그인까지 저장됩니다. CLI 로그인은 rota가 만든 임시 설정 폴더에서 받으므로 지금 쓰는 CLI 로그인, Remote Control 서버, Robo는 그대로입니다.
 - **Baton 계정 가져오기**: 처음 실행할 때 Baton에 저장된 계정이 있으면 가져올지 묻습니다. Baton의 저장 내용은 지우지 않습니다. Baton이 켜져 있으면 rota는 전환하지 않습니다.
-- **에이전트용 명령**: `rota accounts | status | usage | switch <계정> | switch --best | help`, 모든 명령은 `--json`을 받습니다. 설정 창 일반 탭의 "명령줄 도구 설치"로 `~/.local/bin/rota`를 만듭니다.
+- **자동 전환**(맥마다 켜고, 처음에는 꺼져 있습니다): 지금 계정의 5H나 WK가 100%가 되면 CLI 로그인이 저장된 계정 가운데 한도에 닿지 않고 5H가 가장 낮은 계정으로 스스로 넘어갑니다. 그 계정에 "다음" 배지가 붙습니다. 2분 안에 일한 세션이 있으면 최대 10분 기다리고, 실패하면 클릭 없이 이전 계정으로 되돌린 뒤 30분 쉽니다. 이전 계정의 한도가 풀려도 저절로 돌아가지 않습니다.
+- **Remote Control 서버 지키기**: 패널의 Remote Control 칸이나 설정 창, `rota rc on <폴더>`로 켠 git 저장소마다 `claude remote-control`(세션마다 새 worktree, `auto` 권한 모드)을 띄우고, 1분에 한 번 이상 확인해 멈추면 10초부터 5분까지 늘려 가며 다시 띄웁니다. 서버는 rota를 꺼도 계속 돌고, rota는 다시 켜질 때 자기 서버를 다시 맡습니다. Claude Code가 신뢰나 "Enable Remote Control?"을 물으면 대신 답하지 않고 "확인 필요"로 보이며, 손으로 띄운 서버는 "다른 곳에서 실행 중"으로 두고 건드리지 않습니다. 폴더가 켜져 있는 동안 맥이 한가해도 잠들지 않습니다.
+- **전환 뒤 이어 붙이기**: 전환으로 CLI가 새 계정으로 넘어가면 rota의 서버를 새 계정으로 다시 띄우고, 그 서버가 돌리던 대화를 같은 폴더에서 새 계정의 Remote Control 세션으로 다시 엽니다(제목은 그대로, Claude 데스크톱에서는 열지 않음).
+- **문제 표시**: 확인이 필요한 폴더, 실패한 자동 전환, 다음 순번이 없을 때 메뉴 막대 아이콘에 작은 점이 붙고 패널 맨 위에 무슨 일이 있었는지 보입니다.
+- **에이전트용 명령**: `rota accounts | status | usage | switch <계정> | switch --best | rc list | rc on <폴더> | rc off <폴더> | auto on|off | help`, 모든 명령은 `--json`을 받습니다. 설정 창 일반 탭의 "명령줄 도구 설치"로 `~/.local/bin/rota`를 만듭니다.
 - **자동 업데이트**: 하루에 한 번쯤 새 버전을 확인하고, 있으면 패널에 한 줄로 알립니다.
 
 ## 요구 사항
@@ -34,10 +38,12 @@ rota는 [Claude Desktop Baton](https://github.com/toy-crane/claude-desktop-baton
 | `~/Library/Application Support/Claude/config.json`, `Cookies`의 claude.ai 행 | 저장할 때 읽고, 전환 중 Claude가 닫혀 있을 때 바꿉니다 |
 | `~/Library/Application Support/Claude/claude-code-sessions/` | 전환 중 Claude가 닫혀 있을 때 세션 기록을 복사하거나 rota의 휴지통으로 옮깁니다 |
 | `~/Library/Logs/Claude/main.log`, `~/.claude/projects/`, `~/.claude/sessions/` | 읽기만 합니다 |
+| `~/.claude.json`의 `projects[…].hasTrustDialogAccepted`, `remoteDialogSeen` | Claude Code의 질문에 사람이 답했는지 보려고 읽기만 합니다 |
+| `claude remote-control`, `claude --resume <id> --remote-control` 프로세스 | RC 폴더마다 띄우고, 전환 뒤 대화를 다시 엽니다. rota가 띄운 것만 멈추고, 띄우지 않은 서버에는 신호를 보내지 않습니다 |
 | 키체인 "Claude Safe Storage" | 사용량을 보려고 쿠키를 메모리에서만 복호화합니다 |
 | 키체인 "Claude Code-credentials", `~/.claude.json`의 `oauthAccount` | 계정마다 CLI 로그인을 저장하려고 읽고, 전환 중 Claude Code의 잠금 아래에서 바꿉니다 |
 | 키체인 "rota CLI sign-in" | 계정마다 저장한 CLI 로그인 |
-| `~/Library/Application Support/rota/` | 저장된 계정(Claude의 키로 암호화된 그대로), 이전 로그인, 휴지통, 사용량 캐시, 명령이 말을 거는 소켓, CLI 로그인을 받는 임시 설정 폴더 |
+| `~/Library/Application Support/rota/` | 저장된 계정(Claude의 키로 암호화된 그대로), 이전 로그인, 휴지통, 사용량 캐시, 명령이 말을 거는 소켓, CLI 로그인을 받는 임시 설정 폴더, RC 폴더 목록과 서버 기록(`rc-*.json`, `rc-logs/`), 자동 전환 설정과 기록(`keeper.json`) |
 | `~/Library/Application Support/Claude Desktop Baton/accounts/`, 키체인 "Claude Desktop Baton CLI sign-in" | Baton 계정을 가져올 때 읽기만 합니다 |
 | `https://claude.ai/api/organizations/<org>/usage`, `/api/account` | 사용량과 계정 이름 |
 
@@ -54,7 +60,7 @@ scripts/release.sh              # Developer ID 서명, 공증, zip, DMG, 업데�
 
 `--disable-keychain`은 SwiftPM이 github.com 로그인 정보를 키체인에서 찾다가 보이지 않는 확인 창에서 멈추는 일을 막습니다. 배포에는 Developer ID Application 인증서, `xcrun notarytool store-credentials rota`로 만든 공증 프로필, rota용 Sparkle 업데이트 서명 키(공개 키는 `SPARKLE_PUBLIC_KEY`로 넘깁니다), `release-notes/<버전>.md`가 필요합니다. `SPARKLE_PUBLIC_KEY` 없이 만든 빌드는 업데이트를 확인하지 않습니다.
 
-`ROTA_HOME=<폴더>`를 주면 rota가 읽고 쓰는 파일 경로가 그 폴더 아래로 옮겨 가서, 견본 계정으로 `rota accounts`와 `rota status`를 시험할 수 있습니다. 키체인 항목은 옮겨 가지 않아 `rota usage`는 실제 "Claude Safe Storage"를 읽고, `rota switch`는 설치된 앱을 켭니다.
+`ROTA_HOME=<폴더>`를 주면 rota가 읽고 쓰는 파일 경로가 그 폴더 아래로 옮겨 가서, 견본 계정으로 `rota accounts`와 `rota status`를 시험할 수 있습니다. `ROTA_CLAUDE=<실행 파일>`을 함께 주면 RC 서버와 이어 붙이기가 진짜 Claude Code 대신 그 대역을 띄우므로, 견본 홈의 `~/code` 저장소로 `rota rc on|off|list`를 시험할 수 있습니다. 키체인 항목은 옮겨 가지 않아 `rota usage`는 실제 "Claude Safe Storage"를 읽고, `rota switch`는 설치된 앱을 켭니다.
 
 ## 라이선스
 
