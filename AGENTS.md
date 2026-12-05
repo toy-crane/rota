@@ -32,3 +32,14 @@ rota의 화면은 SwiftUI로 만든다. Apple은 에이전트 스킬이나 `llms
 
 빌드, 테스트, 미리보기는 Xcode가 제공하는 MCP 서버(`xcrun mcpbridge`)로도 쓸 수 있다. 연결과 권한은 https://developer.apple.com/documentation/xcode/giving-external-agents-access-to-xcode.md 를 따른다. Xcode 설정의 Intelligence에서 외부 에이전트 접근을 허용하고, 프로젝트를 Xcode에서 연 뒤 쓴다.
 <!-- END stack-context: SwiftUI -->
+
+<!-- BEGIN stack-context: Sparkle -->
+## Sparkle (앱 업데이트)
+
+rota의 자동 업데이트는 Sparkle 2로 한다. 버전은 `Package.swift`에 고정돼 있다. Sparkle은 에이전트 스킬이나 `llms.txt`를 내지 않는다. 업데이트 확인, 업데이트 알림, appcast, 업데이트 서명, 배포 스크립트가 `Sparkle.framework`를 넣고 서명하는 방식을 건드리는 작업을 시작할 때 공식 문서를 그때그때 읽는다. 사본을 저장소에 두지 않는다.
+
+- https://sparkle-project.org/documentation/ (설정, 배포, gentle reminders, 사용자 정의, API 참고)
+- https://github.com/sparkle-project/Sparkle/releases (릴리스 노트)
+
+읽은 내용은 `Package.swift`에 고정한 버전과 맞춰 보고, 둘이 다르면 그 태그의 헤더를 확인한다.
+<!-- END stack-context: Sparkle -->
