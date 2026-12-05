@@ -29,10 +29,10 @@
 
 ## Still-rejected alternatives
 
-- 계정마다 `CLAUDE_CONFIG_DIR`을 두고 셸에서 골라 쓰기 — 새로 시작한 `claude`만 바뀌고 기록이 폴더마다 나뉜다. 계정을 동시에 써야 할 때 다시 본다.
-- `claude setup-token`의 장기 토큰 — 추론만 되고 Remote Control과 claude.ai 커넥터를 쓸 수 없다.
-- 데스크톱의 토큰 캐시를 CLI에 쓰기 — 갱신 토큰이 없는 짧은 토큰이다.
-- 계정 추가 때 터미널 `/login`을 그대로 쓰기 — 지금 쓰는 로그인이 바뀌어 RC와 Robo가 끊긴다.
+- 계정마다 `CLAUDE_CONFIG_DIR`을 두고 셸에서 골라 쓰기: 새로 시작한 `claude`만 바뀌고 기록이 폴더마다 나뉜다. 계정을 동시에 써야 할 때 다시 본다.
+- `claude setup-token`의 장기 토큰: 추론만 되고 Remote Control과 claude.ai 커넥터를 쓸 수 없다.
+- 데스크톱의 토큰 캐시를 CLI에 쓰기: 갱신 토큰이 없는 짧은 토큰이다.
+- 계정 추가 때 터미널 `/login`을 그대로 쓰기: 지금 쓰는 로그인이 바뀌어 RC와 Robo가 끊긴다.
 
 ## Evidence worth preserving
 
