@@ -31,7 +31,8 @@ final class FakeProcesses: ProcessTable, ProcessLauncher, @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         guard let entry = table[pid], entry.isSame(as: (pid, startTime)), entry.isRotas else { return false }
         signals.append((pid, signal))
-        if signalsEnd.contains(signal) { table[pid] = nil }
+        // A server that stops ends the sessions it runs.
+        if signalsEnd.contains(signal) { table[pid] = nil; table = table.filter { $0.value.ppid != pid } }
         return true
     }
 
@@ -203,4 +204,37 @@ func eventually(_ timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
         usleep(20_000)
     }
     return condition()
+}
+
+extension KeeperFixture {
+    var registry: URL { root.appendingPathComponent("claude-sessions") }
+
+    func carry(table: ProcessTable? = nil, launcher: ProcessLauncher? = nil) -> CarryOver {
+        CarryOver(stateFile: app.rcCarried, logDir: app.rcLogs, registry: registry, table: table ?? processes,
+                  launcher: launcher ?? processes, holder: { URL(fileURLWithPath: "/Applications/rota.app/Contents/MacOS/RotaApp") },
+                  claude: { URL(fileURLWithPath: "/fake/bin/claude") }, environment: { ["PATH": "/usr/bin:/bin"] },
+                  cliAccount: { [unowned self] in self.cliAccount })
+    }
+
+    func keeper() -> Keeper {
+        var timing = Keeper.Timing()
+        timing.poll = .milliseconds(5); timing.leftoverGrace = 0.05; timing.leftoverKill = 0.1; timing.giveUp = 1
+        return Keeper(supervisor: supervisor(), carry: carry(), store: KeeperStore(file: app.keeper), timing: timing)
+    }
+
+    /// Registers a running Claude Code session the way Claude Code does (`~/.claude/sessions/<pid>.json`).
+    func register(pid: Int32, sessionId: String, cwd: String, name: String?, entrypoint: String = "sdk-cli", bridge: String? = "cse_1") throws {
+        try FileManager.default.createDirectory(at: registry, withIntermediateDirectories: true)
+        var body: [String: Any] = ["pid": pid, "sessionId": sessionId, "cwd": cwd, "entrypoint": entrypoint]
+        if let name { body["name"] = name; body["nameSource"] = "user" }
+        if let bridge { body["bridgeSessionId"] = bridge }
+        try JSONSerialization.data(withJSONObject: body).write(to: registry.appendingPathComponent("\(pid).json"))
+    }
+
+    /// A session worktree a server made: `<repo>/.claude/worktrees/bridge-cse_<n>`.
+    func worktree(_ repo: URL, _ n: Int) throws -> URL {
+        let url = repo.appendingPathComponent(".claude/worktrees/bridge-cse_\(n)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
 }
