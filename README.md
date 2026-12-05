@@ -8,6 +8,13 @@ rota는 [Claude Desktop Baton](https://github.com/toy-crane/claude-desktop-baton
 
 ## 하는 일
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/panel-dark.png">
+    <img src="docs/images/panel-light.png" alt="메뉴 막대 패널: 맨 위에 지금 계정 ODD · toycrane1과 5H, WK 막대, 그 아래 다른 계정 두 개의 사용률. 한도에 닿은 toycrane3은 흐리고 100%만 빨강이다. 맨 아래에 rota 설정…과 rota 종료가 있다." width="300">
+  </picture>
+</p>
+
 - **메뉴 막대**: 흑백 rota 아이콘과 지금 계정의 5H 사용률을 보입니다. 누르면 지금 계정의 5H와 WK 사용률, 초기화까지 남은 시간, 다른 계정의 사용률이 보입니다.
 - **한 번에 전환**: 다른 계정을 누르면 Claude 데스크톱을 닫고 Code 세션 기록을 맞춘 뒤 그 계정으로 다시 엽니다. 그 계정의 CLI 로그인이 저장돼 있으면 Claude Code CLI도 함께 넘어갑니다. 2분 안에 일한 세션이 있으면 먼저 묻고, 실패하면 알림에서 이전 계정으로 되돌릴 수 있습니다.
 - **계정 추가**: 설정 창의 계정 탭에서 "+ 계정 추가"를 누르면 Claude 데스크톱이 이 맥에서만 로그아웃된 채 다시 열립니다. 로그인하면 이어서 브라우저가 그 계정 이메일이 채워진 채 열리고, 허용하면 CLI 로그인까지 저장됩니다. CLI 로그인은 rota가 만든 임시 설정 폴더에서 받으므로 지금 쓰는 CLI 로그인, Remote Control 서버, Robo는 그대로입니다.
