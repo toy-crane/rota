@@ -35,6 +35,9 @@ public struct Usage: Equatable, Sendable, Codable {
         public let name: String
         public let remaining: UInt32
         public let expiresAt: Date?
+        public init(name: String, remaining: UInt32, expiresAt: Date?) {
+            self.name = name; self.remaining = remaining; self.expiresAt = expiresAt
+        }
     }
 
     /// Usable when fetched, with expiry checked again when displaying them. Nil means unavailable.
