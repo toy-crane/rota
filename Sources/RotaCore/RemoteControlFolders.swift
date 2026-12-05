@@ -37,9 +37,11 @@ public enum Paths {
 
     /// `~/code/dearly` for display.
     public static func tilde(_ path: String, home: URL = Home.url) -> String {
-        let home = home.standardizedFileURL.path
-        if path == home { return "~" }
-        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+        for home in Set([home.standardizedFileURL.path, canonical(home)]) {
+            if path == home { return "~" }
+            if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        }
+        return path
     }
 }
 
