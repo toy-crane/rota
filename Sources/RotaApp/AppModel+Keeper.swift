@@ -129,7 +129,7 @@ extension AppModel {
         keeperTick()
         if let failure, showErrors {
             closePanel()
-            show(AlertContent(title: "폴더를 넣지 못했습니다", message: failure, buttons: ["확인"]))
+            present(AlertContent(title: "폴더를 넣지 못했습니다", message: failure, buttons: ["확인"]))
         }
         return failure
     }

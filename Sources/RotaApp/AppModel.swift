@@ -121,9 +121,9 @@ final class AppModel {
         batonAccounts = BatonImport.accounts(.live).count
         if !UserDefaults.standard.bool(forKey: key), batonAccounts > 0 {
             UserDefaults.standard.set(true, forKey: key)
-            if show(Alerts.offerBatonImport(count: batonAccounts)) == 0 { importFromBaton() }
+            present(Alerts.offerBatonImport(count: batonAccounts)) { if $0 == 0 { self.importFromBaton() } }
         }
-        if batonRunning { show(Alerts.batonRunning) }
+        if batonRunning { present(Alerts.batonRunning) }
     }
 
     // MARK: refresh
@@ -283,20 +283,19 @@ final class AppModel {
             if let error = result.error {
                 let previous = result.previous?.account
                 let putBack = result.signInChanged ? previous.flatMap { $0 != id && store.load($0) != nil ? name($0) : nil } : nil
-                if show(Alerts.switchFailed(to: name(id), message: error.message, putBack: putBack)) == 0,
-                   putBack != nil, let previous, !BatonApp.isRunning, !isBusy {
-                    startSwitch(to: previous)
+                present(Alerts.switchFailed(to: name(id), message: error.message, putBack: putBack)) { choice in
+                    if choice == 0, putBack != nil, let previous, !BatonApp.isRunning, !self.isBusy { self.startSwitch(to: previous) }
                 }
             } else {
-                if let aborted = result.sync?.aborted { show(Alerts.syncSkipped(to: name(id), reason: aborted)) }
+                if let aborted = result.sync?.aborted { present(Alerts.syncSkipped(to: name(id), reason: aborted)) }
                 switch result.cli {
                 case .notSaved(let state)?:
                     let cliName = state.identity.map { identity in
                         accounts.first { $0.identity == identity }.map { name($0.accountId) } ?? "저장하지 않은 계정"
                     }
-                    show(Alerts.cliNotFollowing(to: name(id), cli: cliName))
+                    present(Alerts.cliNotFollowing(to: name(id), cli: cliName))
                 case .failed(let message)?:
-                    show(Alerts.cliFailed(to: name(id), message: message))
+                    present(Alerts.cliFailed(to: name(id), message: message))
                 default: break
                 }
             }
@@ -318,10 +317,10 @@ final class AppModel {
             if let error = result.error {
                 phase = .idle
                 addingLogOffset = nil
-                show(AlertContent(title: "Claude를 로그아웃시키지 못했습니다", message: error.message, buttons: ["확인"]))
+                present(AlertContent(title: "Claude를 로그아웃시키지 못했습니다", message: error.message, buttons: ["확인"]))
             } else {
                 addingSince = Date()
-                show(Alerts.addAccountReady)
+                present(Alerts.addAccountReady)
             }
             tick()
         }
@@ -471,7 +470,24 @@ final class AppModel {
         }
     }
 
-    /// Shows an alert and returns the index of the button chosen.
+    /// Shows an alert from the run loop rather than from the main queue, then hands over the button chosen.
+    /// An alert run inside a main-queue block (a Task, `DispatchQueue.main.async`) keeps every other main-actor task
+    /// from running until someone clicks: on an unattended Mac that would stop the automatic switch and every
+    /// `rota` command. Run from a run-loop block, the main queue keeps draining under the alert.
+    func present(_ content: AlertContent, then: (@MainActor @Sendable (Int) -> Void)? = nil) {
+        alertsOpen += 1
+        RunLoop.main.perform(inModes: [.common]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.alertsOpen -= 1
+                let choice = self.show(content)
+                then?(choice)
+            }
+        }
+    }
+
+    /// Shows an alert and returns the index of the button chosen. Only for event handlers (a click); elsewhere use
+    /// `present`.
     @discardableResult
     func show(_ content: AlertContent) -> Int {
         let alert = NSAlert()
