@@ -157,7 +157,7 @@
 - 사용량 주소는 문서화되지 않아서, 잘못 읽으면 전환이 일어나거나 막힐 수 있다.
 - 정전 뒤에는 누가 로그인할 때까지 아무것도 돌지 않는다. 맥 미니는 FileVault를 켜 두고 자동 로그인을 끈다.
 
-## 구현 전 준비
+## Setup before implementation
 
 - 맥 미니에 계정 두 개 이상과 각 CLI 로그인, 자동 전환과 이어 붙이기를 시험하려고: rota(또는 Baton)의 계정 목록에 두 개 이상이 보이고 각 CLI 로그인이 저장돼 있으면 된다.
 - 각 계정의 Remote Control 허용, 서버를 그 계정으로 띄우려고: 그 계정으로 터미널에서 로그인한 상태에서 git 폴더의 `claude remote-control`이 `Ready`까지 가면 된다.
@@ -165,6 +165,6 @@
 - 시험 전에 손으로 띄운 `~/code/nexus`의 `claude rc` 멈추기, 서버가 겹치지 않게 하려고: `pgrep -fl "claude (rc|remote-control)"`가 아무것도 출력하지 않으면 된다.
 - nexus의 `.agents/rules/robo-channel.md`에 채널 대화가 `rota status`를 돌려 답해도 된다는 줄 넣기, Slack에서 "어느 계정이야?"에 답하려고: 그 규칙 파일에 그 줄이 있으면 된다.
 
-## 출시 뒤 확인
+## Post-release check
 
 None.

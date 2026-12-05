@@ -153,13 +153,13 @@
 - 임시 설정 폴더에서 받은 CLI 로그인이 기본 항목과 같은 모양으로 남는지는 확인 전이다.
 - 반투명 재질 위에서 숫자가 배경에 따라 덜 또렷할 수 있다.
 
-## 구현 전 준비
+## Setup before implementation
 
 - Developer ID 서명과 공증을 할 수 있는 맥, rota를 서명하고 배포하려고: 그 맥의 `security find-identity -v -p codesigning`에 Developer ID Application 인증서가 보이면 된다.
 - rota용 Sparkle 업데이트 서명 키, 업데이트를 검증하려고: 키를 만들어 로그인 키체인에 두면 된다.
 - Xcode의 외부 에이전트 접근 허용, 에이전트가 Xcode로 빌드와 미리보기를 하려고: Xcode 설정 > Intelligence에서 "Allow External Agents to Use Xcode Tools"를 켜고 프로젝트를 연 뒤, `~/code/rota`에서 `claude mcp list`가 xcode를 Connected로 보이면 된다.
 - 시험용 계정 두 개 이상, 가져오기와 전환을 시험하려고: Baton의 `claude-desktop-baton accounts --json`에 계정이 두 개 이상이고 각 `cliSignInSaved`가 `true`이면 된다.
 
-## 출시 뒤 확인
+## Post-release check
 
 None.
