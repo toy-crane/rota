@@ -265,6 +265,12 @@ final class AppModel {
             let result = await switcher.switchTo(target, keepFromDesktop: plan.sessionIds)
             // Once the CLI has moved, rota's servers follow it and their conversations are reopened there.
             let carried = await keeper.follow(plan, cliMoved: result.error == nil && result.cli == .moved)
+            // An automatic switch's outcome (and a failure's pause) is recorded while the switch still holds the
+            // app busy, so the tick below cannot start another automatic switch first.
+            var putBack: String?
+            if case .automatic(let from, let reason) = origin {
+                putBack = finishAutomaticSwitch(from: from, to: id, reason: reason, result: result, carried: carried)
+            }
             phase = .idle
             usage[id]?.lastAttempt = nil
             tick()
@@ -272,8 +278,8 @@ final class AppModel {
             keeperTick()
             onFinish?(result)
             switch origin {
-            case .automatic(let from, let reason):
-                finishAutomaticSwitch(from: from, to: id, reason: reason, result: result, carried: carried)
+            case .automatic:
+                if let putBack { startSwitch(to: putBack, origin: .putBack) }
                 return
             case .putBack:
                 if let error = result.error { recordPutBackFailure(error.message) }

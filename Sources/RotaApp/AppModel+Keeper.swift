@@ -200,9 +200,9 @@ extension AppModel {
         }
     }
 
-    /// No alert waits for a click: a failure puts the previous account back on its own and rests 30 minutes; the
+    /// No alert waits for a click: a failure rests 30 minutes and returns the account to put back on its own; the
     /// failure stays in the panel and `rota status` for whoever looks later.
-    func finishAutomaticSwitch(from: String, to: String, reason: LimitReason, result: SwitchResult, carried: Int) {
+    func finishAutomaticSwitch(from: String, to: String, reason: LimitReason, result: SwitchResult, carried: Int) -> String? {
         let failure: String?
         switch (result.error, result.cli) {
         case (let error?, _): failure = error.message
@@ -215,7 +215,7 @@ extension AppModel {
             keeperState = keeper.store.update {
                 $0.lastSwitch = AutoSwitchEvent(at: now, from: from, to: to, reason: reason, carried: carried)
             }
-            return
+            return nil
         }
         // Claude Desktop is on the target only when its sign-in changed; then it goes back to where the CLI still is.
         let putBack = result.signInChanged && store.load(from) != nil && !BatonApp.isRunning
@@ -224,7 +224,7 @@ extension AppModel {
             $0.pausedUntil = now.addingTimeInterval(rules.pauseAfterFailure)
             $0.failureSeen = false
         }
-        if putBack { startSwitch(to: from, origin: .putBack) }
+        return putBack ? from : nil
     }
 
     func recordPutBackFailure(_ message: String) {
