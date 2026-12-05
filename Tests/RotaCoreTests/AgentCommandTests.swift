@@ -319,7 +319,7 @@ struct AgentCommandTests {
 
         #expect(!AgentCommand.names.contains("sync"))
         #expect(out.code == 1)
-        #expect(out.text.contains("Unknown command"))
+        #expect(out.text.contains("모르는 명령"))
     }
 
     // Bug: the app's executable run with an unknown word started a second menu bar app.
@@ -342,7 +342,7 @@ struct AgentCommandTests {
         let out = await AgentCommand.run(["help"], context(f, AppStandIn()))
 
         #expect(out.code == 0)
-        for word in ["switch", "--best", "--force", "--json", "--no-wait", "--refresh", "Exit codes", "inside Claude Desktop"] {
+        for word in ["switch", "--best", "--force", "--json", "--no-wait", "--refresh", "종료 코드", "Claude 데스크톱 안에서"] {
             #expect(out.text.contains(word), "help lacks \(word)")
         }
     }

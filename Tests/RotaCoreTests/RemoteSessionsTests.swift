@@ -131,8 +131,8 @@ struct RemoteSessionsTests {
         let text = await AgentCommand.run(["status"], context)
         let json = await AgentCommand.run(["status", "--json"], context)
 
-        #expect(text.text.contains("Remote Control sessions running (1)"))
-        #expect(text.text.contains("dearly · Plan the memory layout  (also open in another program)"))
+        #expect(text.text.contains("Remote Control 세션 1개"))
+        #expect(text.text.contains("dearly · Plan the memory layout  (다른 프로그램에서도 열려 있음)"))
         let body = try #require(try JSONSerialization.jsonObject(with: Data(json.text.utf8)) as? [String: Any])
         let rows = try #require(body["remoteControlSessions"] as? [[String: Any]])
         #expect(rows.count == 1)

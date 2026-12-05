@@ -12,7 +12,7 @@ public enum AccountMatch: Equatable, Sendable {
         let names = displayNames(accounts)
         let wanted = query.trimmingCharacters(in: .whitespaces).lowercased()
         func label(_ account: SavedAccount) -> String {
-            "\(names[account.accountId] ?? account.accountId) (\(account.email ?? "no email"), \(account.accountId))"
+            "\(names[account.accountId] ?? account.accountId) (\(account.email ?? "이메일 없음"), \(account.accountId))"
         }
         guard !wanted.isEmpty else { return .notFound(candidates: accounts.map(label)) }
         var hits = accounts.filter { names[$0.accountId]?.lowercased() == wanted }
@@ -61,14 +61,14 @@ public enum Refusal: String, Codable, Equatable, Sendable {
 
     public var message: String {
         switch self {
-        case .switching: return "A switch is already in progress."
-        case .alreadySignedIn: return "Claude is already signed in to that account."
+        case .switching: return "이미 전환하는 중입니다."
+        case .alreadySignedIn: return "Claude가 이미 그 계정에 로그인해 있습니다."
         case .sessionsWorking:
-            return "Sessions in Claude were active in the last 2 minutes. A switch restarts Claude, which stops them. Pass --force to switch anyway."
+            return "Claude의 세션이 2분 안에 일했습니다. 전환하면 Claude가 다시 시작되어 세션이 멈춥니다. 그래도 전환하려면 --force를 붙이세요."
         case .insideDesktop:
-            return "This command runs inside Claude Desktop. A switch restarts Claude, which stops this session and the others. Pass --force to switch anyway."
-        case .unknownAccount: return "That account is not saved in rota."
-        case .batonRunning: return "Claude Desktop Baton is running. rota does not switch until Baton is quit, because the two would overwrite each other's sign-ins."
+            return "이 명령은 Claude 데스크톱 안에서 실행됐습니다. 전환하면 Claude가 다시 시작되어 이 세션과 다른 세션이 멈춥니다. 그래도 전환하려면 --force를 붙이세요."
+        case .unknownAccount: return "rota에 저장되지 않은 계정입니다."
+        case .batonRunning: return "Claude Desktop Baton이 켜져 있습니다. 두 앱이 서로의 로그인을 덮어쓰므로 Baton을 끌 때까지 rota는 전환하지 않습니다."
         }
     }
 }
@@ -180,7 +180,7 @@ public enum AgentCommand {
             case "--refresh": options.refresh = true
             case "-h", "--help": words.insert("help", at: 0)
             default:
-                if argument.hasPrefix("--") { return fail("Unknown option: \(argument). Run `\(commandName) help`.", options) }
+                if argument.hasPrefix("--") { return fail("모르는 옵션입니다: \(argument). `\(commandName) help`를 실행해 보세요.", options) }
                 words.append(argument)
             }
         }
@@ -192,7 +192,7 @@ public enum AgentCommand {
         case "status": return status(context, options)
         case "usage": return await usage(context, options)
         case "switch": return await switchAccount(rest, context, options)
-        default: return fail("Unknown command: \(command). Run `\(commandName) help`.", options)
+        default: return fail("모르는 명령입니다: \(command). `\(commandName) help`를 실행해 보세요.", options)
         }
     }
 
@@ -229,13 +229,13 @@ public enum AgentCommand {
                 return row
             }], code: Exit.success)
         }
-        guard !accounts.isEmpty else { return AgentOutput(text: "No saved accounts.", code: Exit.success) }
+        guard !accounts.isEmpty else { return AgentOutput(text: "저장된 계정이 없습니다.", code: Exit.success) }
         let lines = accounts.map { a in
-            let marks = context.cli == nil ? "" : (cli == a.identity ? "  [CLI]" : "") + (cliSaved.contains(a.accountId) ? "" : "  (no CLI sign-in)")
+            let marks = context.cli == nil ? "" : (cli == a.identity ? "  [CLI]" : "") + (cliSaved.contains(a.accountId) ? "" : "  (CLI 로그인 없음)")
             return "\(a.accountId == current ? "●" : " ") \(names[a.accountId] ?? a.accountId)  \(a.email ?? "-")  \(a.accountId)\(marks)"
         }
-        let legend = context.cli == nil ? "● signed in to Claude Desktop"
-            : "● signed in to Claude Desktop  [CLI] signed in to the Claude Code CLI; a switch moves the CLI only to accounts with a CLI sign-in"
+        let legend = context.cli == nil ? "● Claude 데스크톱이 로그인한 계정"
+            : "● Claude 데스크톱이 로그인한 계정  [CLI] Claude Code CLI가 로그인한 계정. 전환은 CLI 로그인이 있는 계정으로만 CLI를 옮깁니다."
         return AgentOutput(text: (lines + ["", legend]).joined(separator: "\n"), code: Exit.success)
     }
 
@@ -244,15 +244,15 @@ public enum AgentCommand {
         let accounts = context.store.all()
         let names = displayNames(accounts)
         let current = ClaudeLog.current(context.claude.log)
-        let signedIn = current.map { names[$0.account] ?? "unsaved account \($0.account.prefix(8))" }
+        let signedIn = current.map { names[$0.account] ?? "저장하지 않은 계정 \($0.account.prefix(8))" }
         let cliState = context.cli?.current()
         let cliSaved = context.cli?.accountsWithSavedSignIn() ?? []
         let cliText: String? = cliState.map {
             switch $0 {
-            case .signedOut: return "signed out"
+            case .signedOut: return "로그아웃됨"
             case .account(let id):
                 if let account = accounts.first(where: { $0.identity == id }) { return names[account.accountId] ?? account.accountId }
-                return "unsaved account \(id.account.prefix(8))"
+                return "저장하지 않은 계정 \(id.account.prefix(8))"
             }
         }
         var cliJSON: Any = NSNull()
@@ -278,22 +278,23 @@ public enum AgentCommand {
                 "syncPreview": facts.syncPreview,
             ], code: Exit.success)
         }
-        var lines = ["Claude running: \(facts.claudeRunning)",
-                     "Menu bar app running: \(facts.menuBarAppRunning)",
-                     "Signed in: \(signedIn ?? "nobody")"]
+        func yes(_ on: Bool) -> String { on ? "예" : "아니요" }
+        var lines = ["Claude 실행 중: \(yes(facts.claudeRunning))",
+                     "메뉴 막대 앱 실행 중: \(yes(facts.menuBarAppRunning))",
+                     "로그인한 계정: \(signedIn ?? "없음")"]
         if let cliText { lines.append("CLI: \(cliText)") }
-        lines.append("Saved accounts (\(accounts.count)):")
+        lines.append("저장된 계정 \(accounts.count)개:")
         lines += accounts.map {
-            let cliMark = context.cli == nil ? "" : (cliSaved.contains($0.accountId) ? "" : "  (a switch here leaves the CLI alone: no CLI sign-in)")
+            let cliMark = context.cli == nil ? "" : (cliSaved.contains($0.accountId) ? "" : "  (CLI 로그인이 없어 이 계정으로 전환해도 CLI는 그대로입니다)")
             return "  \($0.accountId == current?.account ? "●" : " ") \(names[$0.accountId] ?? $0.accountId)\(cliMark)"
         }
-        lines += ["Claude Desktop Baton running: \(facts.batonRunning)\(facts.batonRunning ? " (rota does not switch until it is quit)" : "")",
-                  "Accounts saved in Claude Desktop Baton: \(facts.batonAccounts)",
-                  "Sessions working in the last 2 minutes: \(facts.workingSessions)",
-                  "A switch now would sync: \(facts.syncPreview)"]
+        lines += ["Claude Desktop Baton 실행 중: \(yes(facts.batonRunning))\(facts.batonRunning ? " (Baton을 끌 때까지 rota는 전환하지 않습니다)" : "")",
+                  "Claude Desktop Baton에 저장된 계정: \(facts.batonAccounts)개",
+                  "2분 안에 일한 세션: \(facts.workingSessions)개",
+                  "지금 전환하면 맞출 세션: \(facts.syncPreview)"]
         if !facts.remoteSessions.isEmpty {
-            lines.append("Remote Control sessions running (\(facts.remoteSessions.count)); a switch opens the ones Claude Desktop does not list yet:")
-            lines += facts.remoteSessions.map { "  \($0.title)\($0.openElsewhere ? "  (also open in another program)" : "")" }
+            lines.append("돌고 있는 Remote Control 세션 \(facts.remoteSessions.count)개. 전환하면 Claude 데스크톱에 아직 없는 세션을 엽니다:")
+            lines += facts.remoteSessions.map { "  \($0.title)\($0.openElsewhere ? "  (다른 프로그램에서도 열려 있음)" : "")" }
         }
         return AgentOutput(text: lines.joined(separator: "\n"), code: Exit.success)
     }
@@ -318,22 +319,22 @@ public enum AgentCommand {
                 case .failure(let failure)?:
                     row["session"] = NSNull(); row["week"] = NSNull(); row["fetchedAt"] = NSNull(); row["error"] = failure.reason
                 case nil:
-                    row["session"] = NSNull(); row["week"] = NSNull(); row["fetchedAt"] = NSNull(); row["error"] = "Not fetched."
+                    row["session"] = NSNull(); row["week"] = NSNull(); row["fetchedAt"] = NSNull(); row["error"] = "가져오지 않았습니다."
                 }
                 return row
             }], code: Exit.success)
         }
-        guard !accounts.isEmpty else { return AgentOutput(text: "No saved accounts.", code: Exit.success) }
+        guard !accounts.isEmpty else { return AgentOutput(text: "저장된 계정이 없습니다.", code: Exit.success) }
         func text(_ label: String, _ b: Usage.Bucket?) -> String {
             guard let b else { return "\(label) —" }
-            let reset = b.isAtLimit ? b.resetsAt.map { " (resets in \(UsageText.until($0, from: now)))" } ?? "" : ""
+            let reset = b.isAtLimit ? b.resetsAt.map { " (\(UsageText.until($0, from: now)) 뒤 초기화)" } ?? "" : ""
             return "\(label) \(UsageText.percent(b.used))\(reset)"
         }
         let lines = accounts.map { a -> String in
             let name = names[a.accountId] ?? a.accountId
             switch results[a.accountId] {
             case .success(let s)?:
-                return "\(name): \(text("Session", s.usage.session)) · \(text("Week", s.usage.week)) · fetched \(s.fetchedAt.formatted(date: .omitted, time: .standard))"
+                return "\(name): \(text("5H", s.usage.session)) · \(text("WK", s.usage.week)) · \(UsageText.format(s.fetchedAt, "HH:mm:ss", timeZone: .current)) 기준"
             case .failure(let failure)?: return "\(name): — \(failure.reason)"
             case nil: return "\(name): —"
             }
@@ -346,23 +347,23 @@ public enum AgentCommand {
         let names = displayNames(accounts)
         let target: SavedAccount
         if options.best {
-            guard query.isEmpty else { return fail("Pass an account or --best, not both.", options) }
+            guard query.isEmpty else { return fail("계정과 --best 가운데 하나만 주세요.", options) }
             let current = ClaudeLog.current(context.claude.log)?.account
             let results = await context.usage.read(accounts, current: current, refresh: false, now: context.now())
             let known = results.compactMapValues { try? $0.get().usage }
             guard let best = BestAccount.pick(from: accounts, current: current, usage: known) else {
-                return refused("No other account has room: each has reached a limit or its usage could not be fetched.",
+                return refused("여유 있는 다른 계정이 없습니다. 모두 한도에 닿았거나 사용량을 가져오지 못했습니다.",
                                refusal: nil, options)
             }
             target = best
         } else {
-            guard !query.isEmpty else { return fail("Name an account, or pass --best. Run `\(commandName) accounts` to list them.", options) }
+            guard !query.isEmpty else { return fail("계정을 적거나 --best를 붙이세요. `\(commandName) accounts`로 계정 목록을 볼 수 있습니다.", options) }
             switch AccountMatch.find(query, in: accounts) {
             case .found(let account): target = account
             case .notFound(let candidates):
-                return fail("No saved account matches \"\(query)\".", options, candidates: candidates)
+                return fail("\"\(query)\"에 맞는 저장된 계정이 없습니다.", options, candidates: candidates)
             case .ambiguous(let candidates):
-                return fail("More than one saved account matches \"\(query)\".", options, candidates: candidates)
+                return fail("\"\(query)\"에 맞는 저장된 계정이 여럿입니다.", options, candidates: candidates)
             }
         }
 
@@ -378,20 +379,20 @@ public enum AgentCommand {
         case .success(let response):
             switch response.event {
             case .accepted:
-                return out("accepted", "The switch to \(name) has started in the menu bar app.", Exit.success)
+                return out("accepted", "메뉴 막대 앱이 \(name) 계정으로 전환을 시작했습니다.", Exit.success)
             case .refused:
                 let refusal = response.refusal ?? .switching
                 return out("refused", refusal.message, Exit.refused, ["refusal": refusal.rawValue])
             case .done:
                 if let error = response.error {
-                    return out("failed", "Couldn't switch to \(name): \(error)", Exit.error, ["error": error])
+                    return out("failed", "\(name) 계정으로 전환하지 못했습니다: \(error)", Exit.error, ["error": error])
                 }
-                return out("switched", "Switched to \(name).", Exit.success)
+                return out("switched", "\(name) 계정으로 전환했습니다.", Exit.success)
             }
         case .failure(.unreachable):
-            return out("unreachable", "The rota menu bar app could not be reached or launched.", Exit.unreachable)
+            return out("unreachable", "rota 메뉴 막대 앱에 닿지 못했거나 켜지 못했습니다.", Exit.unreachable)
         case .failure(.timedOut):
-            return out("timedOut", "The menu bar app has not finished the switch; it may still be running. Check with `\(commandName) status`.", Exit.error)
+            return out("timedOut", "메뉴 막대 앱이 아직 전환을 끝내지 않았습니다. 계속 진행 중일 수 있으니 `\(commandName) status`로 확인하세요.", Exit.error)
         case .failure(.broken(let message)):
             return out("failed", message, Exit.error)
         }
@@ -405,7 +406,7 @@ public enum AgentCommand {
             if !candidates.isEmpty { body["candidates"] = candidates }
             return json(body, code: Exit.error)
         }
-        let list = candidates.isEmpty ? "" : "\nSaved accounts:\n" + candidates.map { "  \($0)" }.joined(separator: "\n")
+        let list = candidates.isEmpty ? "" : "\n저장된 계정:\n" + candidates.map { "  \($0)" }.joined(separator: "\n")
         return AgentOutput(text: message + list, code: Exit.error)
     }
 
@@ -422,39 +423,37 @@ public enum AgentCommand {
     static func iso(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
 
     static let help = """
-    \(commandName): see and switch the Claude accounts saved in rota.
+    \(commandName): rota에 저장한 Claude 계정을 보고 전환합니다.
 
-    Commands:
-      accounts             Saved accounts in panel order; the one Claude Desktop is signed in to is marked.
-      status               Claude and the menu bar app running?, signed-in account, working sessions, what a switch would sync,
-                           and the Remote Control sessions running on this Mac.
-      usage [--refresh]    Session (5-hour) and Week percent used per account. Values fetched in the last
-                           2 minutes are reused; --refresh fetches again.
-      switch <account>     Switch Claude Desktop and the Claude Code CLI to an account: its name, email, or the
-                           start of its account id.
-      switch --best        Switch to the other account with no limit at 100% and the lowest Session use.
-      help                 This text.
+    명령:
+      accounts             저장된 계정을 패널 순서대로 보입니다. Claude 데스크톱이 로그인한 계정에 ●가 붙습니다.
+      status               Claude와 메뉴 막대 앱이 도는지, 로그인한 계정, 일하는 세션, 전환하면 맞출 세션,
+                           이 맥에서 도는 Remote Control 세션을 보입니다.
+      usage [--refresh]    계정마다 5H(5시간)와 WK(주간) 사용률. 2분 안에 가져온 값은 다시 쓰고,
+                           --refresh를 붙이면 새로 가져옵니다.
+      switch <계정>        Claude 데스크톱과 Claude Code CLI를 그 계정으로 전환합니다. 계정은 이름, 이메일,
+                           계정 ID 앞부분으로 적습니다.
+      switch --best        한도에 닿지 않은 다른 계정 가운데 5H 사용률이 가장 낮은 계정으로 전환합니다.
+      help                 이 안내.
 
-    Options:
-      --json               Machine-readable output for any command.
-      --force              Switch even when Claude sessions were active in the last 2 minutes, or when this
-                           command runs inside Claude Desktop.
-      --no-wait            Return once the menu bar app accepts the switch instead of waiting for the outcome.
+    옵션:
+      --json               모든 명령의 출력을 기계가 읽는 JSON으로 냅니다.
+      --force              2분 안에 Claude 세션이 일했거나 이 명령이 Claude 데스크톱 안에서 실행됐어도 전환합니다.
+      --no-wait            결과를 기다리지 않고 메뉴 막대 앱이 전환을 받으면 바로 돌아옵니다.
 
-    How a switch works:
-      The menu bar app performs it, launching first if needed: Claude quits, Code sessions are synced,
-      the account's sign-in is put in place, and Claude reopens; then the CLI follows when the account's CLI
-      sign-in is saved. It takes up to about a minute and a half,
-      and finishes even if this command is stopped. The user sees the menu bar spinner and any failure alert.
-      A switch is refused (exit code 2) when a switch is already running, Claude Desktop Baton is running, the
-      account is already signed in, Claude sessions were active in the last 2 minutes, or the command runs inside
-      Claude Desktop, where the restart would stop this very session and the others. --force overrides the last two.
+    전환은 이렇게 합니다:
+      메뉴 막대 앱이 합니다. 꺼져 있으면 먼저 켭니다. Claude를 닫고, Code 세션을 맞추고, 계정의 로그인을
+      넣고, Claude를 다시 엽니다. 그 계정의 CLI 로그인이 저장돼 있으면 CLI도 따라갑니다. 1분 반쯤 걸리고,
+      이 명령을 멈춰도 끝까지 합니다. 사용자는 메뉴 막대의 도는 아이콘과 실패 알림을 봅니다.
+      이미 전환 중이거나, Claude Desktop Baton이 켜져 있거나, 이미 그 계정이거나, 2분 안에 Claude 세션이
+      일했거나, 이 명령이 Claude 데스크톱 안에서 실행됐으면(다시 시작이 이 세션과 다른 세션을 멈추므로)
+      전환을 거절합니다(종료 코드 2). --force는 마지막 두 가지만 넘깁니다.
 
-    Exit codes:
-      0  success          1  error or failed switch
-      2  refused          3  the menu bar app could not be reached or launched
+    종료 코드:
+      0  성공             1  오류나 실패한 전환
+      2  거절             3  메뉴 막대 앱에 닿지 못했거나 켜지 못함
 
-    Adding and removing accounts is done in the settings window. No output contains credentials.
+    계정 추가와 빼기는 설정 창에서 합니다. 어떤 출력에도 로그인 정보가 없습니다.
     """
 }
 

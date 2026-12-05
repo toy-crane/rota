@@ -17,7 +17,7 @@ enum LiveAgent {
             status: {
                 let switcher = Switcher(claude: claude, paths: paths, store: store, app: LiveClaude())
                 let preview = SessionSync.run(paths.syncLocations(claude), preview: true)
-                let notes = preview.notes.isEmpty ? "" : " (\(preview.notes.count) records left alone)"
+                let notes = preview.notes.isEmpty ? "" : " (기록 \(preview.notes.count)개는 그대로 둠)"
                 return StatusFacts(claudeRunning: LiveClaude().isRunning,
                                    menuBarAppRunning: ControlClient.isListening(paths.controlSocket),
                                    workingSessions: switcher.workingSessions(),

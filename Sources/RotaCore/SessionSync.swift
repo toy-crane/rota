@@ -26,8 +26,8 @@ public struct SyncReport: Sendable, Equatable {
 
     public var changed: Int { created + updated + trashed }
     public var summary: String {
-        if let aborted { return "Sessions not synced: \(aborted)" }
-        return "\(created) added, \(updated) updated, \(trashed) removed"
+        if let aborted { return "세션을 맞추지 않음: \(aborted)" }
+        return "\(created)개 추가, \(updated)개 갱신, \(trashed)개 제거"
     }
 }
 
