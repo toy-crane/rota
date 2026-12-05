@@ -47,8 +47,8 @@ final class AppModel {
         PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
     }
     var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSaved) }
-    /// A switch, an account add, a CLI sign-in being received, or an update about to quit the app: no new switch may start.
-    var isBusy: Bool { phase != .idle || updater.isInstalling || cliSignIn?.stage.isActive == true }
+    /// A switch, an account add, or an update about to quit the app: no new switch may start.
+    var isBusy: Bool { phase != .idle || updater.isInstalling }
     var menuBar: MenuBarLabel {
         MenuBarLabel.make(accounts: accounts, current: current, usage: usage, phase: phase, content: menuBarContent,
                           waitingForSignIn: addingSince != nil)
@@ -74,7 +74,8 @@ final class AppModel {
         }
         updater.mayRelaunch = { [weak self] in
             guard let self else { return true }
-            return UpdateGate.mayRelaunch(phase: phase, alertOpen: alertsOpen > 0)
+            // A CLI sign-in being received would lose its tokens with the app; it holds the relaunch too.
+            return UpdateGate.mayRelaunch(phase: phase, alertOpen: alertsOpen > 0) && cliSignIn?.stage.isActive != true
         }
         updater.start()
         tick()
@@ -225,7 +226,7 @@ final class AppModel {
                 let previous = result.previous?.account
                 let putBack = result.signInChanged ? previous.flatMap { $0 != id && store.load($0) != nil ? name($0) : nil } : nil
                 if show(Alerts.switchFailed(to: name(id), message: error.message, putBack: putBack)) == 0,
-                   putBack != nil, let previous, !batonRunning {
+                   putBack != nil, let previous, !BatonApp.isRunning {
                     startSwitch(to: previous)
                 }
             } else {
@@ -272,6 +273,8 @@ final class AppModel {
         accounts = store.all()
         refreshCLI()
         guard !cli.hasSavedSignIn(added.accountId) else { return }
+        // Shown, and holding off an update's relaunch, from now on, while the email is looked up.
+        cliSignIn = CLISignInStatus(accountId: added.accountId, accountName: name(added.accountId), email: added.email, stage: .starting)
         var email = added.email
         if email == nil {
             let info = await client.accountInfo(orgId: added.orgId, signIn: added.signIn)
@@ -284,13 +287,18 @@ final class AppModel {
             }
         }
         openSettingsWindow()
-        receiveCLISignIn(added.accountId, email: email)
+        guard let account = store.load(added.accountId) else { cliSignIn = nil; return }
+        startCLISignIn(account, email: email)
     }
 
     /// Step 2 alone, from an account's "로그인 필요".
-    func receiveCLISignIn(_ id: String, email knownEmail: String? = nil) {
-        guard phase == .idle, cliSignIn?.stage.isActive != true, let account = store.load(id) else { return }
-        let email = knownEmail ?? account.email
+    func receiveCLISignIn(_ id: String) {
+        guard cliSignIn?.stage.isActive != true, !updater.isInstalling, let account = store.load(id) else { return }
+        startCLISignIn(account, email: account.email)
+    }
+
+    private func startCLISignIn(_ account: SavedAccount, email: String?) {
+        let id = account.accountId
         cliSignIn = CLISignInStatus(accountId: id, accountName: name(id), email: email, stage: .starting)
         let runner = CLISignInRunner(account: account, email: email, cli: cli, parent: paths.cliSignInDir) { [weak self] stage in
             guard let self, self.cliSignIn?.accountId == id else { return }
@@ -304,6 +312,7 @@ final class AppModel {
     func submitCLICode(_ code: String) { runner?.submit(code: code) }
 
     func cancelCLISignIn() {
+        // The runner lives until its process has exited and its temporary folder is gone.
         runner?.cancel()
         runner = nil
         cliSignIn = nil

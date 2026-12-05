@@ -1,7 +1,8 @@
 import Foundation
 
-/// The home folder every live path hangs from. `ROTA_HOME` re-roots them all at a fixture folder,
-/// so the command line can be tried without touching the real Claude data.
+/// The home folder every live file path hangs from. `ROTA_HOME` re-roots the file paths at a fixture
+/// folder, so `rota accounts` and `rota status` can be tried on fixture accounts. Keychain items are not
+/// re-rooted (`usage` still reads Claude Safe Storage), and `switch` still launches the installed app.
 public enum Home {
     public static var url: URL {
         if let override = ProcessInfo.processInfo.environment["ROTA_HOME"], !override.isEmpty {

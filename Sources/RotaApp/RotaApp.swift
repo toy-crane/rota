@@ -29,7 +29,7 @@ struct RotaApp: App {
                                               menuBarContent: model.menuBarContent, commandLineInstalled: model.commandLineInstalled,
                                               canCheckForUpdates: model.canCheckForUpdates),
                          actions: SettingsActions(
-                            addAccount: model.addAccount, remove: model.requestRemove, receiveCLISignIn: { model.receiveCLISignIn($0) },
+                            addAccount: model.addAccount, remove: model.requestRemove, receiveCLISignIn: model.receiveCLISignIn,
                             submitCode: model.submitCLICode, cancelCLISignIn: model.cancelCLISignIn,
                             dismissCLISignIn: model.dismissCLISignIn, importFromBaton: model.importFromBaton,
                             setLaunchAtLogin: model.setLaunchAtLogin, setMenuBarContent: model.setMenuBarContent,

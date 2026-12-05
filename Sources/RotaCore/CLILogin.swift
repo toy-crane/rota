@@ -112,7 +112,7 @@ public enum CLILoginOutput {
         return nil
     }
 
-    /// The code a person typed, as one line: anything after a line break or a stray space is dropped.
+    /// The code a person typed, trimmed, as one line for stdin; nil when it is empty or spans lines.
     public static func codeLine(_ code: String) -> String? {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !trimmed.contains(where: \.isNewline) else { return nil }

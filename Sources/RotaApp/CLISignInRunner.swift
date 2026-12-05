@@ -51,9 +51,11 @@ final class CLISignInRunner {
             let text = String(decoding: data, as: UTF8.self)
             Task { @MainActor in self?.received(text) }
         }
-        process.terminationHandler = { [weak self] finished in
+        // Held strongly until the process exits, so a cancelled sign-in still removes its folder and Keychain item;
+        // `cleanUp` drops the process, which ends the cycle.
+        process.terminationHandler = { finished in
             let status = finished.terminationStatus
-            Task { @MainActor in self?.finished(status) }
+            Task { @MainActor in self.finished(status) }
         }
         do { try process.run() } catch {
             folder.remove(credentials: SecurityCLICredentials(service: folder.keychainService))
