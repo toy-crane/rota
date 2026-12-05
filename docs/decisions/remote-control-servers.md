@@ -7,6 +7,7 @@
 - RC 서버는 늘 CLI 계정으로 돈다. 전환이 끝나면 rota가 서버를 새 계정으로 다시 띄운다. 이전 계정에 서버를 남겨 두거나, 저장된 계정마다 서버를 따로 띄우지 않는다.
 - rota는 지금 계정이 5H나 WK 한도에 닿았을 때만 스스로 전환한다. 대상은 CLI 로그인이 저장돼 있고 한도에 닿지 않은 저장된 계정이다. 이전 계정의 한도가 풀려도 저절로 돌아가지 않는다.
 - 전환으로 끊긴 RC 대화는 이어 붙인다. 이 맥에 남은 대화 기록으로 새 계정의 RC 세션을 같은 폴더에 다시 열고, Claude 데스크톱에서는 열지 않는다.
+- RC 서버는 `--no-create-session-in-dir`로 띄운다. 그래서 서버를 다시 띄워도 그 서버가 맡던 세션은 돌아오지 않고, 원래 checkout에서 바로 일하는 세션도 생기지 않는다.
 - 맥이 어느 계정으로 넘어갔는지는 밖에서 Slack의 Robo에게 물어서 안다. rota는 지금 계정, 서버 상태, 마지막 자동 전환을 명령줄로 알려 준다.
 
 ## Boundaries
@@ -20,6 +21,8 @@
 Claude는 RC 서버와 그 세션을 서버를 띄운 계정에서만 보여 주고, Claude Code는 맥의 로그인 계정이 바뀌면 RC를 멈춘다. 그래서 전환은 늘 서버의 일을 끊는다. 전환을 하는 앱이 언제 어떤 계정으로 서버를 다시 띄울지 아는 유일한 곳이다. 이 앱은 데스크톱 로그인 세션에서 돌아서 로그인 키체인을 읽을 수 있다. SSH 셸에서 태어난 프로세스는 따로 로그인한다.
 
 바뀐 계정을 따라가면 CLI 로그인과 대화 기록이 하나로 남는다([cli-sign-in](cli-sign-in.md)). 대가로 폰도 맥이 넘어간 계정으로 들어가야 한다. 사용자는 2026-12-05에 계정마다 서버를 띄우는 안 대신 이 방식을 골랐다. 한도 때문에 하는 전환은 원격으로 일하던 중에 일어나고 대화 자체는 맥에 남아 있으므로, 새 계정에서 이어 연다. 사람이 없는 맥에서 데스크톱은 이어 갈 곳이 아니다.
+
+서버를 다시 띄울 때 세션이 돌아오게 하려면 이 옵션을 빼야 하는데, 그러면 Claude Code가 서버를 띄울 때마다 원래 checkout(예: `~/code/nexus` 자체)에서 일하는 세션을 하나 미리 만든다. 사용자는 2026-12-06에 원래 checkout을 직접 고치는 세션이 생기는 쪽이 더 위험하다고 보고, 재시작 뒤 세션이 돌아오는 것을 포기했다. 전환으로 끊긴 대화는 이어 붙이기가 따로 살린다.
 
 돌아가지 않는 이유는 돌아갈 때마다 RC가 한 번 더 끊기기 때문이다. 다섯 계정이 모두 ODD 팀 플랜 좌석이라 어느 계정으로 일하든 같은 조직의 일이다.
 
@@ -36,10 +39,12 @@ Claude는 RC 서버와 그 세션을 서버를 띄운 계정에서만 보여 주
 - 서버를 한 계정에 고정하고 전환하지 않기: 그 계정이 한도에 닿으면 서버가 쓸모없어진다.
 - `claude-rc` 스킬의 tmux 재시작 루프나 LaunchAgent만 쓰기: 전환을 몰라서 어느 계정으로든 서버를 계속 다시 띄우고, SSH로 띄운 사본은 따로 로그인한다.
 - 전환 뒤 빈 서버만 다시 띄우기: 한도에 걸릴 때마다 폰에서 처음부터 다시 설명해야 한다. 이어 붙이기가 믿을 수 없다고 드러나면 다시 본다.
+- `--no-create-session-in-dir` 없이 서버 띄우기: 재시작 뒤 세션은 돌아오지만, 서버가 뜰 때마다 원래 checkout에서 일하는 세션이 생긴다. 서버가 자주 죽어서 폰에서 하던 일을 자꾸 잃게 되면 다시 본다. 실측 때는 `defaults write com.toycrane.rota rcCreateSessionInDir -bool YES`로 이쪽을 시험할 수 있다.
 - 끊긴 대화를 Claude 데스크톱에서 열기: 사람이 없는 맥의 데스크톱은 이어 갈 곳이 아니고, 두 프로그램이 한 대화를 함께 쓰면 기록이 망가질 수 있다.
 
 ## Evidence worth preserving
 
 - Claude Code 2.1.335(2026-12-05에 바이너리 문자열로 읽었고 실행으로 보지는 않았다): 대화형 RC 세션은 호스트 계정이 바뀌면 "Remote Control stopped — the app running this session is now signed in to a different Claude account"나 "signed-in claude.ai account or organization changed on this machine — run /remote-control to start a session for the current account"로 멈춘다. 다른 계정으로 다시 붙이면 "Reattach stash owner differs from current credential account — dropping stash, minting fresh (history not uploaded)"를 남긴다. 폴링이 401을 받은 서버는 환경을 다시 등록하고 "could not renew this environment's credential: the server issued a new environment instead. Restart `claude remote-control` to start fresh."로 멈춘다. 이는 [cli-sign-in](cli-sign-in.md)의 "실행 중인 `claude`도 따라간다"가 RC에는 맞지 않는다는 뜻이다.
 - [Remote Control 문서](https://code.claude.com/docs/en/remote-control)(2026-12-05): 세션은 시작한 계정의 Claude 앱에만 보인다. 서버는 네트워크가 10분쯤 끊기면 종료한다. 같은 폴더에서 `claude remote-control`을 다시 띄우면 4시간 안의 세션이 돌아온다. 단, `--no-create-session-in-dir`로 띄웠거나 그사이 같은 폴더에 다른 서버가 돌았으면 돌아오지 않는다.
+- Claude Code 2.1.335(2026-12-05 rota-keeper 구현 중 바이너리로 읽음): 이 옵션을 주면 서버가 시작할 때 폴더의 bridge pointer를 읽지 않는다(`createSessionInDir??true`가 거짓이면 `readBridgePointer`를 건너뜀).
 - 2026-12-05 맥 미니의 RC 서버는 터미널에서 손으로 띄운 `~/code/nexus`의 `claude rc` 하나였다.
