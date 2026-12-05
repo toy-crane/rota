@@ -18,3 +18,17 @@ rota는 macOS 메뉴 막대 앱이다. 한 사람의 Claude 계정 여러 개를
 - 문서와 사용자에게 보이는 글은 쉬운 한국어로 쓴다. 결정 문서와 스펙은 간결한 한다체, README와 앱 문구는 합니다체로 쓴다.
 - 코드 식별자, CLI 명령, 파일 경로, 제품의 공식 이름은 원문 표기를 그대로 쓴다.
 - 문장을 줄표로 잇지 않는다.
+
+<!-- BEGIN stack-context: SwiftUI -->
+## SwiftUI (Apple 플랫폼 UI)
+
+rota의 화면은 SwiftUI로 만든다. Apple은 에이전트 스킬이나 `llms.txt`를 내지 않는다. 메뉴 막대, 패널, 설정 창, 재질과 색을 건드리는 작업을 시작할 때 Apple 공식 문서를 그때그때 읽는다. 문서 주소 끝에 `.md`를 붙이면 마크다운으로 받을 수 있다. 사본을 저장소에 두지 않는다.
+
+- SwiftUI: https://developer.apple.com/documentation/swiftui.md, 심볼마다 `https://developer.apple.com/documentation/swiftui/<symbol>.md` (예: `menubarextra.md`)
+- Liquid Glass: https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views.md
+- Human Interface Guidelines: https://developer.apple.com/design/human-interface-guidelines/the-menu-bar.md, 같은 경로의 `materials.md`, `color.md`
+
+읽은 내용은 이 맥에 설치된 Xcode와 Swift 버전(`xcodebuild -version`, `swift --version`)과 맞춰 보고, 문서의 `availability`가 앱의 최소 macOS와 맞는지 확인한다.
+
+빌드, 테스트, 미리보기는 Xcode가 제공하는 MCP 서버(`xcrun mcpbridge`)로도 쓸 수 있다. 연결과 권한은 https://developer.apple.com/documentation/xcode/giving-external-agents-access-to-xcode.md 를 따른다. Xcode 설정의 Intelligence에서 외부 에이전트 접근을 허용하고, 프로젝트를 Xcode에서 연 뒤 쓴다.
+<!-- END stack-context: SwiftUI -->
