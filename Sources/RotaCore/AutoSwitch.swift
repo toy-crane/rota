@@ -133,6 +133,15 @@ public enum AutoSwitchDecision: Equatable, Sendable {
         }
     }
 
+    /// Whether the wait for quiet sessions starts over. A passing reason not to act (a missed usage reading, a switch
+    /// in progress, Baton) keeps it, so the 10-minute cap cannot be pushed back.
+    public var endsWait: Bool {
+        switch self {
+        case .off, .paused, .currentNotSaved, .belowLimit, .noTarget: return true
+        case .busy, .batonRunning, .usageUnknown, .waiting, .switchNow: return false
+        }
+    }
+
     public var code: String {
         switch self {
         case .off: return "off"

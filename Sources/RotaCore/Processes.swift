@@ -25,16 +25,28 @@ public struct ProcessEntry: Equatable, Sendable {
     /// Whether rota started this process (or its parent did), so rota may stop it.
     public var isRotas: Bool { markers[Self.serverMarker] != nil || markers[Self.carryMarker] != nil }
 
-    /// A `claude remote-control` server, under either spelling (`claude rc`). `claude --remote-control` is an
-    /// interactive session, not a server, and does not count.
+    /// A `claude remote-control` server, under either spelling (`claude rc`), started directly, through a launcher
+    /// (`node …/claude`), or with options before the subcommand. `claude --remote-control` is an interactive session,
+    /// not a server, and does not count. A false match only makes rota leave a folder alone.
     public var isRemoteControlServer: Bool {
         guard let first = arguments.first else { return false }
-        let program = URL(fileURLWithPath: first).lastPathComponent
-        let isClaude = program == "claude" || first.contains("/claude/versions/")
-        guard isClaude else { return false }
-        // The first word that is not an option is the subcommand.
-        guard let command = arguments.dropFirst().first(where: { !$0.hasPrefix("-") }) else { return false }
-        return command == "remote-control" || command == "rc"
+        func isClaude(_ path: String) -> Bool {
+            URL(fileURLWithPath: path).lastPathComponent == "claude" || path.contains("/claude/versions/") || path.contains("claude-code")
+        }
+        var rest = arguments.dropFirst()
+        if !isClaude(first) {
+            let launcher = URL(fileURLWithPath: first).lastPathComponent
+            guard ["node", "bun"].contains(launcher), let script = rest.first, isClaude(script) else { return false }
+            rest = rest.dropFirst()
+        }
+        return rest.contains { $0 == "remote-control" || $0 == "rc" }
+    }
+
+    /// A server rota started for the folder it works in. A process that inherited rota's marker from a session
+    /// (a server someone started from inside one of rota's sessions) works elsewhere and is not rota's.
+    public var isRotasServer: Bool {
+        guard isRemoteControlServer, let folder = markers[Self.serverMarker], let cwd else { return false }
+        return Paths.canonical(URL(fileURLWithPath: cwd)) == folder
     }
 
     public func isSame(as other: (pid: Int32, startTime: Double)) -> Bool {
@@ -170,8 +182,9 @@ public protocol ProcessLauncher: Sendable {
     /// Sends `signal` only when `pid` is still the process rota started (same start time, rota's marker).
     @discardableResult
     func signal(_ pid: Int32, startTime: Double, _ signal: Int32) -> Bool
-    /// Collects a child that has ended, so it does not linger as a zombie that still looks alive.
-    func reap()
+    /// Collects these children if they have ended, so they do not linger as zombies that still look alive. Only
+    /// rota's own processes: another child of the app (a `Process` it waits on) is left to its owner.
+    func reap(_ pids: Set<Int32>)
 }
 
 /// `posix_spawn` in a new session with no inherited descriptors: the process keeps running when rota quits,
@@ -217,9 +230,9 @@ public struct LiveProcessLauncher: ProcessLauncher {
         return kill(pid, signal) == 0
     }
 
-    public func reap() {
+    public func reap(_ pids: Set<Int32>) {
         var status: Int32 = 0
-        while waitpid(-1, &status, WNOHANG) > 0 {}
+        for pid in pids { _ = waitpid(pid, &status, WNOHANG) }
     }
 }
 
@@ -244,20 +257,29 @@ public enum LaunchEnvironment {
         return env
     }
 
-    /// The PATH the user's login shell sets up; nil when it could not be asked within a few seconds.
-    public static func loginShellPath(shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh") -> String? {
+    /// The PATH the user's login shell sets up; nil when it could not be asked within a few seconds. The output goes
+    /// to a file, not a pipe: a background program the shell's rc files start (an agent) would hold a pipe open for
+    /// good. PATH is read between markers, so whatever the rc files print is ignored.
+    public static func loginShellPath(shell: String = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
+                                      timeout: TimeInterval = 5) -> String? {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("rota-path-\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]),
+              let output = try? FileHandle(forWritingTo: file) else { return nil }
+        defer { try? FileManager.default.removeItem(at: file) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
-        process.arguments = ["-ilc", "printf '%s' \"$PATH\""]
-        let output = Pipe()
+        process.arguments = ["-ilc", "printf '\\n<rota-path>%s</rota-path>\\n' \"$PATH\""]
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
         do { try process.run() } catch { return nil }
-        let deadline = Date().addingTimeInterval(5)
+        try? output.close()
+        let deadline = Date().addingTimeInterval(timeout)
         while process.isRunning, Date() < deadline { usleep(50_000) }
-        if process.isRunning { process.terminate(); return nil }
-        let path = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        if process.isRunning { process.terminate() }
+        let text = String(decoding: (try? Data(contentsOf: file)) ?? Data(), as: UTF8.self)
+        guard let start = text.range(of: "<rota-path>"), let end = text.range(of: "</rota-path>", range: start.upperBound..<text.endIndex) else { return nil }
+        let path = String(text[start.upperBound..<end.lowerBound])
         return path.contains("/") ? path : nil
     }
 }

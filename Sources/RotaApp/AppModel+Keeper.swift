@@ -195,10 +195,8 @@ extension AppModel {
             guard let from = current?.account else { return }
             keeperState = keeper.store.update { $0.waitingSince = nil }
             startSwitch(to: target, origin: .automatic(from: from, reason: reason))
-        case .busy:
-            break
         default:
-            if state.waitingSince != nil { keeperState = keeper.store.update { $0.waitingSince = nil } }
+            if result.endsWait, state.waitingSince != nil { keeperState = keeper.store.update { $0.waitingSince = nil } }
         }
     }
 

@@ -36,7 +36,7 @@ final class FakeProcesses: ProcessTable, ProcessLauncher, @unchecked Sendable {
         return true
     }
 
-    func reap() {}
+    func reap(_ pids: Set<Int32>) {}
 
     /// A process that rota did not start.
     @discardableResult

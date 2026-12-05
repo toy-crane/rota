@@ -79,6 +79,14 @@ struct AutoSwitchTests {
         #expect(decide(on { $0.waitingSince = started }, usage: usage, working: 0) == .switchNow(target: B, reason: .session))
     }
 
+    // Acceptance 12: a missed reading or a switch in progress does not start the 10-minute wait over.
+    @Test func onlyARealChangeStartsTheWaitOver() {
+        #expect(!AutoSwitchDecision.usageUnknown.endsWait)
+        #expect(!AutoSwitchDecision.busy.endsWait)
+        #expect(AutoSwitchDecision.belowLimit.endsWait)
+        #expect(AutoSwitchDecision.noTarget(reason: .session).endsWait)
+    }
+
     // Acceptance 13: 30 minutes without automatic switches after a failed one.
     @Test func itRestsWhilePausedAfterAFailure() {
         let until = now.addingTimeInterval(600)

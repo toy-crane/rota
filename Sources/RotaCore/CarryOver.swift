@@ -83,6 +83,7 @@ public final class CarryOver: @unchecked Sendable {
     /// this Mac.
     @discardableResult
     public func tick() -> [CarriedSession] {
+        launcher.reap(Set(sessions().compactMap(\.pid)))
         lock.lock()
         let before = carried
         carried.removeAll { session in
@@ -196,8 +197,9 @@ public final class CarryOver: @unchecked Sendable {
 
     struct RegistryEntry {
         let pid: Int32, sessionId: String, cwd: String, name: String?, entrypoint: String?, bridge: String?
-        /// A server's session (`sdk-cli`) or an interactive one rota reopened with Remote Control: either has a bridge id.
-        var isRemoteControl: Bool { !(bridge ?? "").isEmpty || entrypoint == "sdk-cli" }
+        /// A server's session or an interactive one rota reopened with Remote Control: either has a bridge id. A
+        /// `claude -p` a session runs is `sdk-cli` too but has none, and is not a conversation to carry.
+        var isRemoteControl: Bool { !(bridge ?? "").isEmpty }
     }
 
     /// Claude Code's registry of running sessions (`~/.claude/sessions/<pid>.json`), as RemoteSessions reads it.

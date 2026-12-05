@@ -413,3 +413,90 @@ struct RemoteControlLiveProcessTests {
         #expect(hand.isRunning)
     }
 }
+
+/// Cases the code review raised, each reproduced before its repair.
+@Suite("RC servers: review repairs", .serialized)
+struct RemoteControlReviewRepairTests {
+
+    // A server someone starts from inside one of rota's sessions inherits rota's marker but is not rota's.
+    @Test func aServerStartedFromInsideARotaSessionIsNeitherAdoptedNorSignalled() throws {
+        let f = try KeeperFixture()
+        let nexus = try f.repo("nexus"), dearly = try f.repo("dearly")
+        let supervisor = f.supervisor()
+        try supervisor.turnOn(nexus)
+        try supervisor.turnOn(dearly)
+        f.processes.end(f.servers().first { $0.cwd == dearly.path }!.pid)
+        let inherited = f.processes.add(arguments: ["claude", "remote-control"], cwd: dearly.path,
+                                        markers: [ProcessEntry.serverMarker: nexus.path])
+        let launched = f.processes.launchCount
+
+        let views = supervisor.tick(now: Date().addingTimeInterval(60))
+
+        #expect(!f.processes.signals.contains { $0.pid == inherited.pid })
+        #expect(!supervisor.serverPids().contains(inherited.pid))
+        #expect(views.first { $0.folder.path == dearly.path }?.state == .servedElsewhere)
+        #expect(f.processes.launchCount == launched)
+    }
+
+    @Test func aQuestionAskedAgainAfterALookingAnswerWaitsTheLongestBeforeTheNextTry() throws {
+        let f = try KeeperFixture()
+        let supervisor = f.supervisor()
+        var now = Date()
+        try supervisor.turnOn(try f.repo("nexus"), now: now)
+        // The config says signed in, but the token behind it no longer works.
+        for _ in 0..<2 {
+            f.processes.end(f.servers()[0].pid, output: "Error: You must be logged in to use Remote Control.\n")
+            now = now.addingTimeInterval(10)
+            supervisor.tick(now: now)
+        }
+        #expect(f.processes.launchCount == 2)
+        #expect(f.servers().isEmpty)
+        for _ in 0..<20 { now = now.addingTimeInterval(10); supervisor.tick(now: now) }
+        #expect(f.processes.launchCount == 2)
+        supervisor.tick(now: now.addingTimeInterval(300))
+        #expect(f.processes.launchCount == 3)
+    }
+
+    @Test func aServerThatCannotBeSignalledDoesNotHoldARestartForGood() throws {
+        let f = try KeeperFixture()
+        f.processes.signalsEnd = []
+        let supervisor = f.supervisor()
+        let now = Date()
+        try supervisor.turnOn(try f.repo("nexus"), now: now)
+        supervisor.restartAll(now: now)
+        supervisor.tick(now: now.addingTimeInterval(31))
+        #expect(supervisor.isRestarting)
+        supervisor.tick(now: now.addingTimeInterval(61))
+        #expect(!supervisor.isRestarting)
+    }
+
+    @Test func serversStartedThroughALauncherOrWithOptionsFirstAreSeen() {
+        #expect(ProcessEntry(pid: 1, ppid: 1, startTime: 1, arguments: ["/opt/homebrew/bin/node", "/opt/homebrew/bin/claude", "remote-control"]).isRemoteControlServer)
+        #expect(ProcessEntry(pid: 1, ppid: 1, startTime: 1, arguments: ["claude", "--permission-mode", "auto", "remote-control"]).isRemoteControlServer)
+        #expect(!ProcessEntry(pid: 1, ppid: 1, startTime: 1, arguments: ["/opt/homebrew/bin/node", "server.js", "rc"]).isRemoteControlServer)
+    }
+
+    @Test func reapingCollectsOnlyRotasOwnChildren() throws {
+        let other = Process()
+        other.executableURL = URL(fileURLWithPath: "/bin/sh")
+        other.arguments = ["-c", "exit 3"]
+        try other.run()
+        usleep(200_000)
+        LiveProcessLauncher().reap([999_999])
+        other.waitUntilExit()
+        #expect(other.terminationStatus == 3)
+    }
+
+    @Test func theLoginShellsPathIsReadEvenWhenItsRcFilesLeaveAProgramRunningAndPrintNoise() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("rota-shell-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let shell = dir.appendingPathComponent("fake-zsh")
+        // An agent left running in the background with the shell's output, and a greeting with a slash in it.
+        try Data("#!/bin/sh\nsleep 30 &\necho 'welcome to /dev/null land'\nPATH=/opt/tools/bin:/usr/bin\nexport PATH\neval \"$2\"\n".utf8).write(to: shell)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+        let started = Date()
+        #expect(LaunchEnvironment.loginShellPath(shell: shell.path) == "/opt/tools/bin:/usr/bin")
+        #expect(Date().timeIntervalSince(started) < 4)
+    }
+}

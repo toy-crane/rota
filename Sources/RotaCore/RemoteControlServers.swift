@@ -152,6 +152,8 @@ public struct RCServerRecord: Codable, Equatable, Sendable {
     public var restart = false
     /// Why the last start failed, when it did not reach Claude Code.
     public var note: String?
+    /// The question this start followed an answer to; ending on the same question again means rota misread the answer.
+    public var launchedAfter: RCServerState?
 
     public init(path: String, state: RCServerState) { self.path = path; self.state = state }
 }
@@ -288,19 +290,18 @@ public final class RCSupervisor: @unchecked Sendable {
     /// Checks every server and starts what is due. Called at least once a minute.
     @discardableResult
     public func tick(now: Date = Date()) -> [RCServerView] {
-        launcher.reap()
+        launcher.reap(serverPids())
         let snapshot = table.snapshot()
         let listed = folders.all()
         lock.lock()
         let before = records
         adoptOrphans(snapshot, listed: listed, now: now)
-        let foreign = Set(snapshot.filter { $0.isRemoteControlServer && !$0.isRotas }.compactMap { $0.cwd.map { Paths.canonical(URL(fileURLWithPath: $0)) } })
+        let foreign = Set(snapshot.filter { $0.isRemoteControlServer && !$0.isRotasServer }.compactMap { $0.cwd.map { Paths.canonical(URL(fileURLWithPath: $0)) } })
 
         // Servers rota is stopping, whether or not their folder is still listed.
         for path in records.keys {
             guard var record = records[path], record.stopRequestedAt != nil else { continue }
-            if let pid = record.pid, let start = record.startTime, isAlive(pid, start, snapshot) {
-                escalateStop(&record, now: now)
+            if let pid = record.pid, let start = record.startTime, isAlive(pid, start, snapshot), !escalateStop(&record, now: now) {
                 records[path] = record
                 continue
             }
@@ -335,11 +336,12 @@ public final class RCSupervisor: @unchecked Sendable {
                 record.state = .servedElsewhere; record.nextAttempt = nil
                 continue
             }
+            if let at = record.nextAttempt, now < at { continue }
             switch record.state {
             case .needsTrust: guard answers.isTrusted(folder.path) else { continue }
             case .needsRemoteControl: guard answers.remoteControlEnabled() else { continue }
             case .needsLogin: guard answers.isSignedIn() else { continue }
-            default: if let at = record.nextAttempt, now < at { continue }
+            default: break
             }
             launch(folder, &record, now: now)
         }
@@ -364,9 +366,15 @@ public final class RCSupervisor: @unchecked Sendable {
     private func ended(_ record: inout RCServerRecord, now: Date) {
         let output = logTail(record.path)
         record.pid = nil; record.startTime = nil
+        let after = record.launchedAfter
+        record.launchedAfter = nil
         if let state = RCServerExit.classify(output) {
             record.state = state
-            if state == .servedElsewhere {
+            if state == after {
+                // Claude Code asked the same question again although its config looked answered: wait the longest
+                // before trying again instead of starting it over and over.
+                record.nextAttempt = now.addingTimeInterval(timing.maxDelay)
+            } else if state == .servedElsewhere {
                 // Claude Code itself found another server here that the process table did not show: try again
                 // only after the longest wait, so rota does not start it over and over.
                 record.delay = timing.maxDelay
@@ -393,6 +401,7 @@ public final class RCSupervisor: @unchecked Sendable {
         }
         var env = environment()
         env[ProcessEntry.serverMarker] = folder.path
+        record.launchedAfter = record.state.needsPerson ? record.state : nil
         let spec = LaunchSpec(executable: executable,
                               arguments: RCServerOptions.arguments(name: folder.name, createSessionInDir: createSessionInDir()),
                               environment: env, directory: URL(fileURLWithPath: folder.path), log: logFile(folder.path))
@@ -416,18 +425,24 @@ public final class RCSupervisor: @unchecked Sendable {
         record.state = .stopping
     }
 
-    private func escalateStop(_ record: inout RCServerRecord, now: Date) {
-        guard let pid = record.pid, let start = record.startTime, let asked = record.stopRequestedAt else { return }
+    /// Returns true once rota gives up on a server that would not end (a signal it could not send): the record is
+    /// let go, so a restart is not held up for good.
+    private func escalateStop(_ record: inout RCServerRecord, now: Date) -> Bool {
+        guard let pid = record.pid, let start = record.startTime, let asked = record.stopRequestedAt else { return true }
         let waited = now.timeIntervalSince(asked)
+        if waited >= timing.killAfter * 2 {
+            record.pid = nil; record.startTime = nil
+            return true
+        }
         if waited >= timing.killAfter { launcher.signal(pid, startTime: start, SIGKILL) }
         else if waited >= timing.stopGrace { launcher.signal(pid, startTime: start, SIGTERM) }
+        return false
     }
 
     /// Servers rota started that its records lost (a crash before saving): taken back, and a second one for the
     /// same folder is stopped so each folder has exactly one.
     private func adoptOrphans(_ snapshot: [ProcessEntry], listed: [RCFolder], now: Date) {
-        let ours = snapshot.filter { $0.isRemoteControlServer && $0.markers[ProcessEntry.serverMarker] != nil }
-            .sorted { $0.startTime < $1.startTime }
+        let ours = snapshot.filter(\.isRotasServer).sorted { $0.startTime < $1.startTime }
         for process in ours {
             guard let path = process.markers[ProcessEntry.serverMarker] else { continue }
             if var record = records[path], let pid = record.pid, let start = record.startTime {

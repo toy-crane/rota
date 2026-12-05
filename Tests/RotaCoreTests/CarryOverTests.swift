@@ -97,6 +97,15 @@ struct CarryOverTests {
         #expect(keeper.carry.sessions().first?.account == ClaudeFixture.c)
     }
 
+    // A `claude -p` a session runs is registered as `sdk-cli` too, but it is not a conversation to carry.
+    @Test func aOneShotClaudeRunInsideASessionIsNotCarried() throws {
+        let (f, keeper, tree1, _) = try serving()
+        let session = try #require(f.processes.snapshot().first { $0.cwd == tree1.path })
+        let oneShot = f.processes.add(arguments: ["claude", "-p", "x"], cwd: tree1.path, ppid: session.pid, markers: session.markers)
+        try f.register(pid: oneShot.pid, sessionId: "44444444-4444-4444-8444-444444444444", cwd: tree1.path, name: nil, bridge: nil)
+        #expect(keeper.plan().sessionIds == [s1, s2])
+    }
+
     @Test func aConversationWhoseFolderIsGoneIsNotReopened() async throws {
         let (f, keeper, tree1, _) = try serving()
         let plan = keeper.plan()
