@@ -3,8 +3,8 @@
 # approvals ("Claude Safe Storage", the CLI sign-in items) survive rebuilds; ad hoc when there is none.
 #   scripts/build-app.sh            build only
 #   scripts/build-app.sh install    also copy to /Applications and open it
-# SPARKLE_PUBLIC_KEY is the public half of rota's update signing key. Without it the build has no update
-# feed and never checks for updates. FEED_URL overrides the feed, e.g. a local one for testing an update.
+# SPARKLE_PUBLIC_KEY is the public half of rota's update signing key, set below; with it empty the build has
+# no update feed and never checks for updates. FEED_URL overrides the feed, e.g. a local one for testing an update.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,7 +14,8 @@ BUNDLE_ID="com.toycrane.rota"
 VERSION="0.1.0"
 APP="build/$NAME.app"
 FEED_URL="${FEED_URL:-https://github.com/toy-crane/rota/releases/latest/download/appcast.xml}"
-SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-}"
+# Public half of rota's update signing key (the private half is in the release Mac's login Keychain).
+SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-90goaFQoe9mpfqprZ+Pg+ZswmKpH9EwrepUyc2fSFlc=}"
 
 # --disable-keychain: SwiftPM otherwise asks the Keychain for github.com credentials and can wait on a hidden prompt.
 swift build --disable-keychain -c release --product "$EXECUTABLE"

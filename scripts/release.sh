@@ -5,8 +5,8 @@
 # Needs a "Developer ID Application" identity and a notarytool keychain profile, created once with:
 #   xcrun notarytool store-credentials rota --team-id <TEAM_ID>
 # and rota's Sparkle update signing key in the login Keychain: create it once with Sparkle's
-# `generate_keys` (under .build/artifacts after a build), back it up, and pass its public half as
-# SPARKLE_PUBLIC_KEY. Release notes go in release-notes/<version>.md first: they are shown in the update
+# `generate_keys` (under .build/artifacts after a build) and back it up; its public half is the
+# SPARKLE_PUBLIC_KEY default in scripts/build-app.sh. Release notes go in release-notes/<version>.md first: they are shown in the update
 # window and used as the GitHub release's notes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,12 +16,12 @@ PROFILE="${NOTARY_PROFILE:-rota}"
 VERSION="$(awk -F'"' '/^VERSION=/ {print $2}' scripts/build-app.sh)"
 NOTES="${RELEASE_NOTES:-release-notes/$VERSION.md}"
 [ -s "$NOTES" ] || { echo "Write the release notes for $VERSION to $NOTES first." >&2; exit 1; }
-[ -n "${SPARKLE_PUBLIC_KEY:-}" ] || { echo "Set SPARKLE_PUBLIC_KEY to the public half of rota's update signing key." >&2; exit 1; }
 IDENTITY="${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $2; exit}')}"
 [ -n "$IDENTITY" ] || { echo "No Developer ID Application identity found." >&2; exit 1; }
 
 SIGN_IDENTITY="$IDENTITY" scripts/build-app.sh
 APP="build/$NAME.app"
+/usr/libexec/PlistBuddy -c "Print SUPublicEDKey" "$APP/Contents/Info.plist" >/dev/null 2>&1 || { echo "The build has no SUPublicEDKey; check SPARKLE_PUBLIC_KEY in scripts/build-app.sh." >&2; exit 1; }
 ZIP="build/rota-$VERSION.zip"
 
 ditto -c -k --keepParent "$APP" "$ZIP"
