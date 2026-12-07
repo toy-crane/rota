@@ -104,8 +104,8 @@ func renderSnapshots(to folder: URL) {
     let waiting = CLISignInStatus(accountId: id(4), accountName: "ODD · toycrane4", email: "toycrane4@example.com",
                                   stage: .waiting(url: URL(string: "https://claude.com/cai/oauth/authorize?code=true&login_hint=toycrane4%40example.com")!))
     let settings: [(String, SettingsTab, SettingsState)] = [
-        ("settings-accounts", .accounts, SettingsState(rows: rows, batonAccounts: 5, version: "0.1.0", canCheckForUpdates: true)),
-        ("settings-accounts-cli-sign-in", .accounts, SettingsState(rows: rows, cliSignIn: waiting, batonAccounts: 5, version: "0.1.0")),
+        ("settings-accounts", .accounts, SettingsState(rows: rows, version: "0.1.0", canCheckForUpdates: true)),
+        ("settings-accounts-cli-sign-in", .accounts, SettingsState(rows: rows, cliSignIn: waiting, version: "0.1.0")),
         ("settings-general", .general, SettingsState(rows: rows, version: "0.1.0", canCheckForUpdates: true)),
         ("settings-remote-control", .remoteControl, SettingsState(rows: rows, version: "0.1.0", keeper: problemKeeper, nextName: "ODD · toycrane3")),
     ]

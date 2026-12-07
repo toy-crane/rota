@@ -151,16 +151,14 @@ public struct StatusFacts: Sendable {
     public var claudeRunning: Bool
     public var menuBarAppRunning: Bool
     public var workingSessions: Int
-    /// Accounts saved in Claude Desktop Baton that can be imported in the settings window.
-    public var batonAccounts: Int
     public var batonRunning: Bool
     public var syncPreview: String
     /// Remote Control sessions running on this Mac; a switch hands Claude Desktop the ones it does not list yet.
     public var remoteSessions: [RemoteSession]
-    public init(claudeRunning: Bool, menuBarAppRunning: Bool, workingSessions: Int, batonAccounts: Int = 0,
+    public init(claudeRunning: Bool, menuBarAppRunning: Bool, workingSessions: Int,
                 batonRunning: Bool = false, syncPreview: String, remoteSessions: [RemoteSession] = []) {
         self.claudeRunning = claudeRunning; self.menuBarAppRunning = menuBarAppRunning
-        self.workingSessions = workingSessions; self.batonAccounts = batonAccounts; self.batonRunning = batonRunning
+        self.workingSessions = workingSessions; self.batonRunning = batonRunning
         self.syncPreview = syncPreview
         self.remoteSessions = remoteSessions
     }
@@ -318,7 +316,6 @@ public enum AgentCommand {
                     ["title": $0.title, "sessionId": $0.sessionId, "folder": $0.folder,
                      "openElsewhere": $0.openElsewhere] as [String: Any]
                 },
-                "batonAccounts": facts.batonAccounts,
                 "batonRunning": facts.batonRunning,
                 "syncPreview": facts.syncPreview,
             ]
@@ -336,7 +333,6 @@ public enum AgentCommand {
             return "  \($0.accountId == current?.account ? "●" : " ") \(names[$0.accountId] ?? $0.accountId)\(cliMark)"
         }
         lines += ["Claude Desktop Baton 실행 중: \(yes(facts.batonRunning))\(facts.batonRunning ? " (Baton을 끌 때까지 rota는 전환하지 않습니다)" : "")",
-                  "Claude Desktop Baton에 저장된 계정: \(facts.batonAccounts)개",
                   "2분 안에 일한 세션: \(facts.workingSessions)개",
                   "지금 전환하면 맞출 세션: \(facts.syncPreview)"]
         if !facts.remoteSessions.isEmpty {

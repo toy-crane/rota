@@ -288,8 +288,6 @@ public struct KeychainSecrets: SecretStore {
     public init(service: String = KeychainSecrets.rotaService) { self.service = service }
 
     public static let rotaService = "rota CLI sign-in"
-    /// Where Claude Desktop Baton keeps its saved CLI sign-ins; read only, when importing its accounts.
-    public static let batonService = "Claude Desktop Baton CLI sign-in"
 
     private func query(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]

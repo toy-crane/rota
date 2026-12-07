@@ -1,8 +1,8 @@
 # rota 기초
 
-맥 메뉴 막대의 rota가 Claude Desktop Baton이 하던 일을 새 화면으로 해 낸다. 저장된 Claude 계정의 사용량을 보여 주고, 누르면 Claude 데스크톱과 Claude Code CLI를 함께 다른 계정으로 바꾼다. 계정 추가는 터미널 없이 한 흐름으로 끝나고, 처음 실행할 때 Baton의 계정을 그대로 가져온다. 이 폴더만으로 rota가 Baton을 대신할 수 있다. 자동 전환과 RC 지키기는 [rota-keeper](../rota-keeper/spec.md)가 이 위에 더한다.
+맥 메뉴 막대의 rota가 Claude Desktop Baton이 하던 일을 새 화면으로 해 낸다. 저장된 Claude 계정의 사용량을 보여 주고, 누르면 Claude 데스크톱과 Claude Code CLI를 함께 다른 계정으로 바꾼다. 계정 추가는 터미널 없이 한 흐름으로 끝난다. 이 폴더만으로 rota가 Baton을 대신할 수 있다. 자동 전환과 RC 지키기는 [rota-keeper](../rota-keeper/spec.md)가 이 위에 더한다.
 
-- 결정: [product-scope](../../decisions/product-scope.md)는 rota가 Baton을 대신하는 새 앱이라는 것, Swift 네이티브와 Apple 시스템 스타일, 한국어 화면, Baton 계정 가져오기, Baton과 함께 돌리지 않는 것을 정한다.
+- 결정: [product-scope](../../decisions/product-scope.md)는 rota가 Baton을 대신하는 새 앱이라는 것, Swift 네이티브와 Apple 시스템 스타일, 한국어 화면, Baton과 함께 돌리지 않는 것을 정한다.
 - 결정: [session-sync](../../decisions/session-sync.md)는 전환 때 Code 세션 기록을 맞추는 규칙을 정한다.
 - 결정: [cli-sign-in](../../decisions/cli-sign-in.md)은 전환이 CLI를 옮기는 방식과, 계정 추가 때 임시 설정 폴더에서 CLI 로그인을 받는 방식을 정한다.
 - 결정: [agent-cli](../../decisions/agent-cli.md)는 읽기 명령과 바꾸는 요청을 나누는 방식을 정한다.
@@ -16,7 +16,7 @@
 - 메뉴 막대에 흑백 rota 아이콘과 지금 계정의 5H 사용률이 보인다. 누르면 macOS의 Wi-Fi 메뉴처럼 생긴 패널이 열린다.
 - 패널에서 지금 계정의 5H와 WK 사용률, 초기화까지 남은 시간, 다른 계정의 사용률을 한눈에 보고, 다른 계정을 눌러 전환한다. 전환하면 데스크톱과 CLI가 함께 넘어가고 Code 세션 목록이 따라온다.
 - 계정은 설정 창에서 추가한다. 데스크톱에서 로그인하면 이어서 브라우저가 그 계정 이메일이 채워진 채 열리고, 허용 한 번이면 CLI 로그인까지 끝난다. 터미널을 열지 않고, 지금 쓰는 CLI 로그인과 RC 서버, Robo는 그대로다.
-- 처음 실행하면 Baton에 저장된 계정을 가져와서 다시 로그인하지 않아도 된다. Baton이 켜져 있으면 끄라고 알린다.
+- Baton이 켜져 있으면 끄라고 알린다.
 - 에이전트는 `rota` 명령으로 계정, 상태, 사용량을 보고 전환을 요청한다.
 - 새 버전이 나오면 패널에 한 줄로 알리고, 눌러서 설치한다.
 
@@ -29,7 +29,7 @@
 - 클릭으로 하는 전환과 그 단계(세션 맞추기, CLI 옮기기, RC 세션을 데스크톱에서 열기, 묻기와 되돌리기).
 - 계정별 사용량, 모델별 주간 한도, 한도 초기화 표시.
 - 설정 창의 일반 탭과 계정 탭(계정 추가, CLI 로그인 받기, 빼기).
-- Baton 계정 가져오기와 Baton이 켜져 있을 때의 안내.
+- Baton이 켜져 있을 때의 안내.
 - 명령줄 도구와 자동 업데이트.
 
 들어가지 않는 것:
@@ -38,6 +38,7 @@
 - Cowork 세션, 클라우드 세션, Claude Code Projects, 예약 작업.
 - 브라우저의 claude.ai 로그인 전환.
 - 영어 화면(아래 미룬 것).
+- Baton 계정 가져오기. 소유자가 2026-12-07에 필요 없다며 뺐다. 계정은 계정 탭에서 추가한다.
 
 ## 동작
 
@@ -72,10 +73,8 @@
 - CLI 로그인이 없는 계정은 CLI 칸에 "로그인 필요"가 보이고, 그 줄에서 2단계만 다시 시작할 수 있다.
 - "빼기"는 확인을 물은 뒤 그 계정의 데스크톱 로그인 사본과 CLI 로그인 사본을 지운다. 지금 데스크톱과 CLI의 로그인은 바꾸지 않는다.
 
-### Baton 계정 가져오기
+### Baton이 켜져 있을 때
 
-- 처음 실행할 때 Baton에 저장된 계정이 있으면 "Baton에서 계정 N개를 가져올까요?"라고 묻는다. 가져오면 계정마다 데스크톱 로그인 사본과 CLI 로그인 사본을 rota로 옮겨 담는다. Baton 쪽 저장 내용은 지우지 않는다.
-- 가져온 뒤에도 설정 창 계정 탭에서 다시 가져올 수 있다.
 - Baton이 켜져 있으면 rota는 Baton을 끄라고 알리고, Baton이 꺼질 때까지 전환하지 않는다.
 
 ### 명령줄
@@ -106,7 +105,7 @@
 7. 계정을 추가하면 데스크톱 로그인 뒤 터미널 없이 브라우저에서 허용 한 번으로 CLI 로그인까지 저장된다. 그동안 기본 설정의 `claude auth status`와 돌고 있던 RC 서버의 계정은 바뀌지 않는다.
 8. 브라우저가 돌려줄 수 없을 때 로그인 주소와 코드 입력으로 CLI 로그인을 끝낼 수 있다.
 9. CLI 로그인이 없는 계정은 계정 탭에 "로그인 필요"로 보이고, 그 줄에서 CLI 로그인만 다시 받을 수 있다.
-10. 처음 실행할 때 Baton에 계정이 있으면 가져올지 묻고, 가져온 계정으로 다시 로그인하지 않고 데스크톱과 CLI를 전환할 수 있다. Baton의 저장 내용은 그대로 남는다.
+10. (뺌) Baton 계정 가져오기는 소유자가 2026-12-07에 뺐다. 번호는 다른 기준을 가리키는 테스트를 위해 남긴다.
 11. Baton이 켜져 있으면 rota는 끄라고 알리고, Baton이 꺼질 때까지 전환하지 않는다.
 12. `rota accounts --json`, `status --json`, `usage --json`은 메뉴 막대 앱이 꺼져 있어도 답하고, `rota switch`는 메뉴 막대 앱이 끝까지 해낸다. 명령을 중간에 죽여도 전환은 끝난다.
 13. 어떤 화면, 명령 출력, 로그에도 쿠키, 토큰 같은 로그인 정보가 없다.
@@ -116,7 +115,7 @@
 
 ## 정한 제약과 이유
 
-- rota는 Baton을 대신하는 새 앱이고, Swift 네이티브와 Apple 시스템 스타일, 한국어 화면을 쓴다. Baton 계정을 가져오고 Baton과 함께 돌리지 않는다. 사용자가 2026-12-05에 정했다([product-scope](../../decisions/product-scope.md)).
+- rota는 Baton을 대신하는 새 앱이고, Swift 네이티브와 Apple 시스템 스타일, 한국어 화면을 쓴다. Baton과 함께 돌리지 않는다. 사용자가 2026-12-05에 정했다([product-scope](../../decisions/product-scope.md)).
 - 세션 기록은 전환 때만, 데스크톱이 닫혀 있을 때 맞춘다([session-sync](../../decisions/session-sync.md)).
 - CLI는 제자리에서 옮기고, 계정 추가 때는 임시 설정 폴더에서 CLI 로그인을 받는다. 맥 미니에서 터미널 `/login`을 하면 RC와 Robo가 새 계정으로 끌려가기 때문이다([cli-sign-in](../../decisions/cli-sign-in.md)).
 - 전환은 돌고 있는 메뉴 막대 앱이 한다([agent-cli](../../decisions/agent-cli.md)).
@@ -138,7 +137,6 @@
 - 복호화한 쿠키나 토큰을 디스크나 로그에 쓰지 않는다.
 - 데스크톱이 돌고 있을 때 세션 폴더에 쓰지 않는다.
 - 사용자가 정한 `CLAUDE_CONFIG_DIR` 폴더와 그 키체인 항목.
-- Baton의 저장 내용을 지우거나 바꾸지 않는다.
 
 ## 미룬 것
 
@@ -149,7 +147,6 @@
 
 - Claude 데스크톱과 Claude Code가 로그인과 세션을 저장하는 방식은 문서화돼 있지 않아서 업데이트마다 깨질 수 있다.
 - rota는 새 앱이라 키체인의 "Claude Safe Storage" 승인과 CLI 로그인 항목 접근을 처음부터 다시 묻는다.
-- Baton 계정 가져오기는 Baton 0.9.0의 저장 형식에 기댄다. Baton이 그 뒤 형식을 바꾸면 가져오기가 실패할 수 있다.
 - 임시 설정 폴더에서 받은 CLI 로그인이 기본 항목과 같은 모양으로 남는지는 확인 전이다.
 - 반투명 재질 위에서 숫자가 배경에 따라 덜 또렷할 수 있다.
 
@@ -158,7 +155,7 @@
 - Developer ID 서명과 공증을 할 수 있는 맥, rota를 서명하고 배포하려고: 그 맥의 `security find-identity -v -p codesigning`에 Developer ID Application 인증서가 보이면 된다.
 - rota용 Sparkle 업데이트 서명 키, 업데이트를 검증하려고: 키를 만들어 로그인 키체인에 두면 된다.
 - Xcode의 외부 에이전트 접근 허용, 에이전트가 Xcode로 빌드와 미리보기를 하려고: Xcode 설정 > Intelligence에서 "Allow External Agents to Use Xcode Tools"를 켜고 프로젝트를 연 뒤, `~/code/rota`에서 `claude mcp list`가 xcode를 Connected로 보이면 된다.
-- 시험용 계정 두 개 이상, 가져오기와 전환을 시험하려고: Baton의 `claude-desktop-baton accounts --json`에 계정이 두 개 이상이고 각 `cliSignInSaved`가 `true`이면 된다.
+- 시험용 계정 두 개 이상, 전환을 시험하려고: `rota accounts`에 계정이 두 개 이상이고 각 CLI 로그인이 저장돼 있으면 된다.
 
 ## Post-release check
 
