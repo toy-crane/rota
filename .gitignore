@@ -6,12 +6,12 @@ build/
 .build/
 .swiftpm/
 
-# Personal agent setup: third-party skills and local tool config stay out of the repository.
-.agents/
-.claude/
+# Project skills (.agents/skills, .claude/skills, skills-lock.json) are tracked so every machine gets them.
+# Per-machine agent state and local tool config stay out of the repository.
+.claude/worktrees/
+.claude/settings.local.json
 .codex/
 .mcp.json
-skills-lock.json
 
 # Local secrets, such as the API key the skill evals run on.
 .env
