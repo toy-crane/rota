@@ -44,8 +44,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         Task { @MainActor in self.open(target) }
     }
 
-    /// Clicks rota's menu bar item, as a person would, to open the panel.
+    /// Clicks rota's menu bar item, as a person would, to open the panel. The click toggles, so an open panel is left alone.
     static func openPanel() {
+        guard !NSApp.windows.contains(where: { $0.isVisible && $0.className.contains("MenuBarExtra") }) else { return }
         for window in NSApp.windows where window.className.contains("NSStatusBarWindow") {
             if let button = window.contentView.flatMap(statusButton) {
                 button.performClick(nil)
