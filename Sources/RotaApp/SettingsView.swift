@@ -8,7 +8,6 @@ struct SettingsState {
     var rows: [SettingsAccountRow] = []
     var busy = false
     var cliSignIn: CLISignInStatus?
-    var batonAccounts = 0
     var launchAtLogin = true
     var menuBarContent = MenuBarContent.iconAndUsage
     var commandLineInstalled = false
@@ -24,7 +23,6 @@ struct SettingsActions {
     var submitCode: (String) -> Void = { _ in }
     var cancelCLISignIn: () -> Void = {}
     var dismissCLISignIn: () -> Void = {}
-    var importFromBaton: () -> Void = {}
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
     var setMenuBarContent: (MenuBarContent) -> Void = { _ in }
     var installCommandLine: () -> Void = {}
@@ -141,9 +139,6 @@ private struct AccountsTab: View {
                 }
                 .disabled(selection == nil || state.busy || state.cliSignIn?.stage.isActive == true)
                 Spacer()
-                if state.batonAccounts > 0 {
-                    Button("Baton에서 가져오기…", action: actions.importFromBaton).disabled(state.busy)
-                }
             }
 
             if let status = state.cliSignIn {

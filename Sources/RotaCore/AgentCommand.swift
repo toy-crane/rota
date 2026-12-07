@@ -102,7 +102,7 @@ public struct ControlRequest: Codable, Equatable, Sendable {
 }
 
 public enum Refusal: String, Codable, Equatable, Sendable {
-    case switching, alreadySignedIn, sessionsWorking, insideDesktop, unknownAccount, batonRunning
+    case switching, alreadySignedIn, sessionsWorking, insideDesktop, unknownAccount
 
     public var message: String {
         switch self {
@@ -113,7 +113,6 @@ public enum Refusal: String, Codable, Equatable, Sendable {
         case .insideDesktop:
             return "이 명령은 Claude 데스크톱 안에서 실행됐습니다. 전환하면 Claude가 다시 시작되어 이 세션과 다른 세션이 멈춥니다. 그래도 전환하려면 --force를 붙이세요."
         case .unknownAccount: return "rota에 저장되지 않은 계정입니다."
-        case .batonRunning: return "Claude Desktop Baton이 켜져 있습니다. 두 앱이 서로의 로그인을 덮어쓰므로 Baton을 끌 때까지 rota는 전환하지 않습니다."
         }
     }
 }
@@ -121,11 +120,8 @@ public enum Refusal: String, Codable, Equatable, Sendable {
 /// What the menu bar app checks before it accepts a switch from the command line.
 public enum SwitchGate {
     /// `--force` stands in for the confirmation the panel would show; it never overrides a switch in progress.
-    /// A running Claude Desktop Baton blocks every switch, `--force` included.
-    public static func refusal(for request: ControlRequest, busy: Bool, current: String?, working: Int, isSaved: Bool,
-                               batonRunning: Bool = false) -> Refusal? {
+    public static func refusal(for request: ControlRequest, busy: Bool, current: String?, working: Int, isSaved: Bool) -> Refusal? {
         if busy { return .switching }
-        if batonRunning { return .batonRunning }
         if !isSaved { return .unknownAccount }
         if request.accountId == current { return .alreadySignedIn }
         if request.force { return nil }
@@ -167,16 +163,13 @@ public struct StatusFacts: Sendable {
     public var claudeRunning: Bool
     public var menuBarAppRunning: Bool
     public var workingSessions: Int
-    /// Accounts saved in Claude Desktop Baton that can be imported in the settings window.
-    public var batonAccounts: Int
-    public var batonRunning: Bool
     public var syncPreview: String
     /// Remote Control sessions running on this Mac; a switch hands Claude Desktop the ones it does not list yet.
     public var remoteSessions: [RemoteSession]
-    public init(claudeRunning: Bool, menuBarAppRunning: Bool, workingSessions: Int, batonAccounts: Int = 0,
-                batonRunning: Bool = false, syncPreview: String, remoteSessions: [RemoteSession] = []) {
+    public init(claudeRunning: Bool, menuBarAppRunning: Bool, workingSessions: Int,
+                syncPreview: String, remoteSessions: [RemoteSession] = []) {
         self.claudeRunning = claudeRunning; self.menuBarAppRunning = menuBarAppRunning
-        self.workingSessions = workingSessions; self.batonAccounts = batonAccounts; self.batonRunning = batonRunning
+        self.workingSessions = workingSessions
         self.syncPreview = syncPreview
         self.remoteSessions = remoteSessions
     }
@@ -335,8 +328,6 @@ public enum AgentCommand {
                     ["title": $0.title, "sessionId": $0.sessionId, "folder": $0.folder,
                      "openElsewhere": $0.openElsewhere] as [String: Any]
                 },
-                "batonAccounts": facts.batonAccounts,
-                "batonRunning": facts.batonRunning,
                 "syncPreview": facts.syncPreview,
             ]
             if let keeper { body["autoSwitch"] = keeper.autoSwitch; body["remoteControl"] = keeper.remoteControl }
@@ -352,9 +343,7 @@ public enum AgentCommand {
             let cliMark = context.cli == nil ? "" : (cliSaved.contains($0.accountId) ? "" : "  (CLI 로그인이 없어 이 계정으로 전환해도 CLI는 그대로입니다)")
             return "  \($0.accountId == current?.account ? "●" : " ") \(names[$0.accountId] ?? $0.accountId)\(cliMark)"
         }
-        lines += ["Claude Desktop Baton 실행 중: \(yes(facts.batonRunning))\(facts.batonRunning ? " (Baton을 끌 때까지 rota는 전환하지 않습니다)" : "")",
-                  "Claude Desktop Baton에 저장된 계정: \(facts.batonAccounts)개",
-                  "2분 안에 일한 세션: \(facts.workingSessions)개",
+        lines += ["2분 안에 일한 세션: \(facts.workingSessions)개",
                   "지금 전환하면 맞출 세션: \(facts.syncPreview)"]
         if !facts.remoteSessions.isEmpty {
             lines.append("돌고 있는 Remote Control 세션 \(facts.remoteSessions.count)개. 전환하면 Claude 데스크톱에 아직 없는 세션을 엽니다:")
@@ -522,9 +511,8 @@ public enum AgentCommand {
       메뉴 막대 앱이 합니다. 꺼져 있으면 먼저 켭니다. Claude를 닫고, Code 세션을 맞추고, 계정의 로그인을
       넣고, Claude를 다시 엽니다. 그 계정의 CLI 로그인이 저장돼 있으면 CLI도 따라갑니다. 1분 반쯤 걸리고,
       이 명령을 멈춰도 끝까지 합니다. 사용자는 메뉴 막대의 도는 아이콘과 실패 알림을 봅니다.
-      이미 전환 중이거나, Claude Desktop Baton이 켜져 있거나, 이미 그 계정이거나, 2분 안에 Claude 세션이
-      일했거나, 이 명령이 Claude 데스크톱 안에서 실행됐으면(다시 시작이 이 세션과 다른 세션을 멈추므로)
-      전환을 거절합니다(종료 코드 2). --force는 마지막 두 가지만 넘깁니다.
+      이미 전환 중이거나, 이미 그 계정이거나, 2분 안에 Claude 세션이 일했거나, 이 명령이 Claude 데스크톱
+      안에서 실행됐으면(다시 시작이 이 세션과 다른 세션을 멈추므로) 전환을 거절합니다(종료 코드 2). --force는 마지막 두 가지만 넘깁니다.
 
     종료 코드:
       0  성공             1  오류나 실패한 전환

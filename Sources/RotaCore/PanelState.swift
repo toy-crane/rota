@@ -172,26 +172,6 @@ public enum Alerts {
         message: "추가할 계정으로 로그인해 주세요.",
         buttons: ["확인"])
 
-    public static let batonRunning = AlertContent(
-        title: "Claude Desktop Baton을 꺼 주세요",
-        message: "Baton이 켜져 있으면 rota는 전환하지 않습니다.",
-        buttons: ["확인"])
-
-    public static func offerBatonImport(count: Int) -> AlertContent {
-        AlertContent(title: "Baton에서 계정 \(count)개를 가져올까요?",
-                     message: "Claude Desktop Baton에 저장된 데스크톱 로그인과 CLI 로그인을 rota로 옮겨 담습니다. Baton의 저장 내용은 그대로 남습니다. macOS가 Baton의 키체인 항목에 접근해도 되는지 물으면 허용해 주세요.",
-                     buttons: ["가져오기", "나중에"])
-    }
-
-    public static func batonImported(_ report: BatonImportReport) -> AlertContent {
-        if report.found == 0 {
-            return AlertContent(title: "가져올 계정이 없습니다", message: "Claude Desktop Baton에 저장된 계정을 찾지 못했습니다.", buttons: ["확인"])
-        }
-        return AlertContent(title: "Baton에서 계정을 가져왔습니다",
-                            message: "데스크톱 로그인 \(report.desktop)개와 CLI 로그인 \(report.cli)개를 가져왔습니다. rota에 이미 있는 같거나 더 새로운 사본은 그대로 두었습니다.",
-                            buttons: ["확인"])
-    }
-
     public static func commandLineInstalled(onPath: Bool?) -> AlertContent {
         let message: String
         switch onPath {

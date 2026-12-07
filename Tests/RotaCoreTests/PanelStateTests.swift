@@ -182,8 +182,7 @@ struct PanelStateTests {
         let all: [AlertContent] = [
             Alerts.confirmSwitch(to: "A", working: 1), Alerts.switchFailed(to: "A", fact: "오류", canPutBack: true),
             Alerts.confirmRemove("A"), Alerts.addAccountReady,
-            Alerts.batonRunning, Alerts.offerBatonImport(count: 5), Alerts.batonImported(BatonImportReport(desktop: 1, cli: 1, found: 1)),
-            Alerts.batonImported(BatonImportReport()), Alerts.commandLineInstalled(onPath: true),
+            Alerts.commandLineInstalled(onPath: true),
             Alerts.commandLineInstalled(onPath: false), Alerts.commandLineInstalled(onPath: nil), Alerts.commandLineFailed("오류"),
         ]
         for alert in all {

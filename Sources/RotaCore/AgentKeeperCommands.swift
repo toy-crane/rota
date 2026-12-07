@@ -31,7 +31,7 @@ extension AgentCommand {
         let next = NextInLine.pick(from: accounts, current: current, usage: usage, cliSaved: cliSaved)
         let decision = AutoSwitchRules().decide(state: state, now: now, current: current, accounts: accounts, usage: usage,
                                                 cliSaved: cliSaved, working: max(facts.workingSessions, keeper.recentConversations),
-                                                busy: false, batonRunning: facts.batonRunning)
+                                                busy: false)
         func account(_ id: String?) -> Any {
             guard let id else { return NSNull() }
             return ["name": names[id] ?? "저장하지 않은 계정 \(id.prefix(8))", "accountId": id]

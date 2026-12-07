@@ -185,9 +185,8 @@ struct AgentCommandTests {
     @Test func theAppRefusesWhatThePanelWouldAskAboutUnlessForced() {
         let plain = ControlRequest(accountId: B)
         let inside = ControlRequest(accountId: B, insideDesktop: true)
-        func gate(_ r: ControlRequest, busy: Bool = false, current: String? = A, working: Int = 0, saved: Bool = true,
-                  baton: Bool = false) -> Refusal? {
-            SwitchGate.refusal(for: r, busy: busy, current: current, working: working, isSaved: saved, batonRunning: baton)
+        func gate(_ r: ControlRequest, busy: Bool = false, current: String? = A, working: Int = 0, saved: Bool = true) -> Refusal? {
+            SwitchGate.refusal(for: r, busy: busy, current: current, working: working, isSaved: saved)
         }
 
         #expect(gate(plain) == nil)
@@ -198,9 +197,6 @@ struct AgentCommandTests {
         #expect(gate(ControlRequest(accountId: B, force: true), busy: true) == .switching)
         #expect(gate(ControlRequest(accountId: A, force: true)) == .alreadySignedIn)
         #expect(gate(plain, saved: false) == .unknownAccount)
-        // A running Claude Desktop Baton blocks every switch, --force included.
-        #expect(gate(plain, baton: true) == .batonRunning)
-        #expect(gate(ControlRequest(accountId: B, force: true), baton: true) == .batonRunning)
     }
 
     // AC5: the command tells the app when it runs inside Claude Desktop, and passes --force.

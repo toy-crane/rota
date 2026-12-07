@@ -21,18 +21,11 @@ struct PanelView: View {
     var keeper = KeeperPanel.empty
     /// The newer version the update notice offers; nil hides its line.
     var update: String?
-    var batonRunning = false
     var actions = PanelActions()
     @State var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if batonRunning {
-                Text("Baton을 꺼야 전환할 수 있습니다.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, PanelMetrics.inset).padding(.top, 8).padding(.bottom, 2)
-            }
             AutoSwitchSection(keeper: keeper, setAutoSwitch: actions.setAutoSwitch)
             PanelDivider()
             if let current = state.current {
@@ -43,7 +36,7 @@ struct PanelView: View {
             if !state.others.isEmpty {
                 SectionHeader("다른 계정")
                 ForEach(state.others) { row in
-                    OtherAccountRow(row: row, enabled: !row.isDisabled && !batonRunning) { actions.select(row.id) }
+                    OtherAccountRow(row: row, enabled: !row.isDisabled) { actions.select(row.id) }
                 }
                 PanelDivider()
             }

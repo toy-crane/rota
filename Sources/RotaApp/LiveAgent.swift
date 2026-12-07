@@ -21,7 +21,6 @@ enum LiveAgent {
                 return StatusFacts(claudeRunning: LiveClaude().isRunning,
                                    menuBarAppRunning: ControlClient.isListening(paths.controlSocket),
                                    workingSessions: switcher.workingSessions(),
-                                   batonAccounts: BatonImport.accounts(.live).count, batonRunning: BatonApp.isRunning,
                                    syncPreview: preview.summary + notes,
                                    remoteSessions: RemoteSessions.running(registry: claude.cliSessions))
             },
@@ -131,12 +130,5 @@ enum CommandLineTool {
         let path = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         let dir = link.deletingLastPathComponent().path
         return path.split(separator: ":").contains { ($0 as NSString).expandingTildeInPath == dir }
-    }
-}
-
-/// Claude Desktop Baton, which must not run beside rota while a Mac moves over: both would overwrite the same sign-ins.
-enum BatonApp {
-    static var isRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: BatonPaths.bundleId).filter { !$0.isTerminated }.isEmpty
     }
 }

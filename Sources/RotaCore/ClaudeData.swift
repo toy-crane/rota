@@ -130,7 +130,6 @@ public enum ClaudeLog {
 // MARK: sign-in
 
 /// One SQLite value, kept exactly. Integers as strings: cookie timestamps exceed 2^53.
-/// The encoding matches the reference project's saved accounts so they import unchanged.
 public enum CookieValue: Codable, Equatable, Sendable {
     case integer(String), real(String), text(String), blob(Data), null
 
