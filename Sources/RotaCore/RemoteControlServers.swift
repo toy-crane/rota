@@ -239,19 +239,24 @@ public final class RCSupervisor: @unchecked Sendable {
     /// `rota rc on <folder> --trust`: writes the folder's trust in Claude Code's config, then turns it on. A folder that
     /// is not a repository gets no trust; when the trust cannot be written the folder is not turned on.
     public func turnOn(_ folder: URL, trusting lockTimeout: TimeInterval, now: Date = Date()) throws(RCFolderError) -> (RCFolder, FolderTrust) {
+        let trust = try trust(folder, lockTimeout: lockTimeout)
+        return (try turnOn(folder, now: now), trust)
+    }
+
+    /// The trust half of `turnOn(_:trusting:)`, without touching the list. It may wait up to `lockTimeout` for Claude
+    /// Code's config lock, so the app calls it off the main thread and turns the folder on afterwards.
+    public func trust(_ folder: URL, lockTimeout: TimeInterval) throws(RCFolderError) -> FolderTrust {
         let path = Paths.canonical(folder)
         guard GitRepository.isRepository(URL(fileURLWithPath: path), home: answers.home) else {
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { throw .notFound(path) }
             throw .notRepository(path)
         }
-        let trust: FolderTrust
         do {
-            trust = try ClaudeCodeTrust(globalConfig: answers.globalConfig, home: answers.home, lockTimeout: lockTimeout).trust(path)
+            return try ClaudeCodeTrust(globalConfig: answers.globalConfig, home: answers.home, lockTimeout: lockTimeout).trust(path)
         } catch {
             throw .trust(error)
         }
-        return (try turnOn(folder, now: now), trust)
     }
 
     /// Turns a folder off, keeping it on the list, and stops rota's server for it.

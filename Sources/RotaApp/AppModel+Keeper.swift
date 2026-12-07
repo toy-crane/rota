@@ -125,13 +125,23 @@ extension AppModel {
 
     /// `rota rc on <folder> --trust` and "폴더 추가…": the person named or picked the folder, so its trust goes into
     /// Claude Code's config before it is turned on (docs/decisions/remote-control-servers.md). Returns why it failed, or
-    /// what happened to the trust.
-    func trustAndTurnOn(_ path: String) -> (error: String?, trust: FolderTrust?) {
-        defer { keeperTick() }
-        do {
-            return (nil, try keeper.supervisor.turnOn(URL(fileURLWithPath: path), trusting: 10).1)
-        } catch {
-            return (error.message, nil)
+    /// what happened to the trust. Waiting for Claude Code's config lock can take up to 10 s, so the trust is written
+    /// off the main thread and the folder is turned on back on it.
+    func trustAndTurnOn(_ path: String, done: @escaping (_ error: String?, _ trust: FolderTrust?) -> Void) {
+        let supervisor = keeper.supervisor
+        let folder = URL(fileURLWithPath: path)
+        Task {
+            let trusted = await Task.detached { () -> Result<FolderTrust, RCFolderError> in
+                Result { () throws(RCFolderError) in try supervisor.trust(folder, lockTimeout: 10) }
+            }.value
+            defer { keeperTick() }
+            do throws(RCFolderError) {
+                let trust = try trusted.get()
+                _ = try keeper.supervisor.turnOn(folder)
+                done(nil, trust)
+            } catch {
+                done(error.message, nil)
+            }
         }
     }
 
@@ -153,8 +163,8 @@ extension AppModel {
         panel.prompt = "추가"
         panel.message = "Remote Control을 켤 git 저장소를 고르세요."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if let failure = trustAndTurnOn(url.path).error {
-            present(AlertContent(title: "폴더를 넣지 못했습니다", message: failure, buttons: ["확인"]))
+        trustAndTurnOn(url.path) { failure, _ in
+            if let failure { self.present(AlertContent(title: "폴더를 넣지 못했습니다", message: failure, buttons: ["확인"])) }
         }
     }
 

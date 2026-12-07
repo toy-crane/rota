@@ -240,8 +240,7 @@ final class AppModel {
         switch request.action {
         case .switchAccount: break
         case .rcOn where request.trust:
-            let (error, trust) = trustAndTurnOn(request.folder ?? "")
-            reply.send(.done(error: error, trust: trust))
+            trustAndTurnOn(request.folder ?? "") { error, trust in reply.send(.done(error: error, trust: trust)) }
             return
         case .rcOn, .rcOff:
             let error = setFolder(request.folder ?? "", on: request.action == .rcOn, showErrors: false)

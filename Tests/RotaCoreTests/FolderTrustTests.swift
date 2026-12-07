@@ -40,6 +40,19 @@ struct FolderTrustTests {
         #expect(!FileManager.default.fileExists(atPath: configLock(f).path))
     }
 
+    // The app writes the trust off the main thread and turns the folder on afterwards, so this step leaves the list alone.
+    @Test func trustAloneLeavesTheListAndServersAlone() throws {
+        let f = try KeeperFixture()
+        let dearly = try untrustedRepo(f)
+        let supervisor = f.supervisor()
+
+        let trust = try supervisor.trust(dearly, lockTimeout: 1)
+
+        #expect(trust == .written)
+        #expect(supervisor.folders.all().isEmpty)
+        #expect(f.processes.launchCount == 0)
+    }
+
     @Test func anAlreadyTrustedFolderIsLeftUnwritten() throws {
         let f = try KeeperFixture()
         let dearly = try f.repo("dearly")
