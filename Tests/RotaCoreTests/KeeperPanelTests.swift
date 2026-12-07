@@ -35,7 +35,7 @@ struct KeeperPanelTests {
         let p = panel(servers: servers)
         #expect(p.folders.map(\.name) == ["arrowly", "dearly", "nexus"])
         #expect(p.folders.map(\.isOn) == [false, true, true])
-        #expect(p.folders.map(\.state) == [nil, "폴더 신뢰 필요", "실행 중"])
+        #expect(p.folders.map(\.state) == [nil, "시작하지 못함", "실행 중"])
         #expect(p.folders[1].needsPerson && p.folders[1].hint == "터미널에서 이 폴더로 claude를 한 번 열고 신뢰를 허용해 주세요.")
         #expect(p.problem)
         #expect(panel(servers: []).folders.isEmpty)
@@ -57,7 +57,7 @@ struct KeeperPanelTests {
     @Test func aFolderWaitingForAPersonSaysWhatItNeeds() {
         let folder = RCFolder(path: "/Users/me/projects/dearly", addedAt: 1)
         let trust = panel(servers: [RCServerView(folder: folder, state: .needsTrust)]).folders[0]
-        #expect(trust.state == "폴더 신뢰 필요")
+        #expect(trust.state == "시작하지 못함")
         #expect(trust.hint == "터미널에서 이 폴더로 claude를 한 번 열고 신뢰를 허용해 주세요.")
         let remote = panel(servers: [RCServerView(folder: folder, state: .needsRemoteControl)]).folders[0]
         #expect(remote.state == "Remote Control 허용 필요")

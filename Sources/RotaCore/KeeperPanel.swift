@@ -49,7 +49,7 @@ public struct KeeperPanel: Equatable, Sendable {
 
     /// The panel and the settings window name what a person must do; `rota rc list` keeps `RCServerState.text()`.
     static func screenText(_ state: RCServerState, timeZone: TimeZone) -> String {
-        state == .needsTrust ? "폴더 신뢰 필요" : state.text(timeZone: timeZone)
+        state == .needsTrust ? "시작하지 못함" : state.text(timeZone: timeZone)
     }
 
     static func screenHint(_ state: RCServerState) -> String? {
