@@ -17,7 +17,7 @@ final class FakeCLICredentials: CLICredentialStore, @unchecked Sendable {
     func delete() throws { item.set(nil) }
 }
 
-/// Stands in for rota's own Keychain items.
+/// Stands in for rota's (or Baton's) own Keychain items.
 final class MemorySecrets: SecretStore, @unchecked Sendable {
     let items = Locked<[String: Data]>([:])
     /// Makes saves fail, like a Keychain that refuses the write.

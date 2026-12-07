@@ -32,6 +32,7 @@ final class AppModel {
     private(set) var now = Date()
     private(set) var menuBarContent = MenuBarContent.load()
     private(set) var batonRunning = false
+    private(set) var batonAccounts = 0
     /// Receiving one account's CLI sign-in, shown in the Accounts tab.
     private(set) var cliSignIn: CLISignInStatus?
     private var addingSince: Date? { didSet { syncSpinner() } }
@@ -113,8 +114,14 @@ final class AppModel {
         DispatchQueue.main.async { self.firstRun() }
     }
 
-    /// Whenever Baton runs at launch, ask for it to be quit.
+    /// Once: offer Baton's accounts; and whenever Baton runs at launch, ask for it to be quit.
     private func firstRun() {
+        let key = "didOfferBatonImport"
+        batonAccounts = BatonImport.accounts(.live).count
+        if !UserDefaults.standard.bool(forKey: key), batonAccounts > 0 {
+            UserDefaults.standard.set(true, forKey: key)
+            present(Alerts.offerBatonImport(count: batonAccounts)) { if $0 == 0 { self.importFromBaton() } }
+        }
         if batonRunning { present(Alerts.batonRunning) }
     }
 
@@ -151,6 +158,7 @@ final class AppModel {
     func settingsOpened() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
         commandLineInstalled = CommandLineTool.state == .installed
+        batonAccounts = BatonImport.accounts(.live).count
         refreshCLI()
     }
 
@@ -390,6 +398,14 @@ final class AppModel {
         cliSaved.remove(id)
         usage[id] = nil
         tick()
+    }
+
+    func importFromBaton() {
+        let report = BatonImport.run(from: .live, batonSecrets: KeychainSecrets(service: KeychainSecrets.batonService),
+                                     into: store, secrets: KeychainSecrets())
+        accounts = store.all()
+        refreshCLI()
+        show(Alerts.batonImported(report))
     }
 
     // MARK: settings
