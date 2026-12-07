@@ -1,6 +1,6 @@
 # rota
 
-rota는 macOS 메뉴 막대 앱이다. 한 사람의 Claude 계정 여러 개를 Claude 데스크톱과 Claude Code CLI에서 교대로 돌리고, 지금 계정이 사용량 한도에 닿으면 여유 있는 계정으로 넘어가며, Claude Code Remote Control 서버를 계속 띄워 둔다. Swift(SwiftUI) 네이티브 앱이고 Apple 시스템 스타일을 따른다. Claude Desktop Baton을 대신한다.
+rota는 macOS 메뉴 막대 앱이다. 한 사람의 Claude 계정 여러 개를 Claude 데스크톱과 Claude Code CLI에서 교대로 돌리고, 지금 계정이 사용량 한도에 닿으면 여유 있는 계정으로 넘어가며, Claude Code Remote Control 서버를 계속 띄워 둔다. Swift(SwiftUI) 네이티브 앱이고 Apple 시스템 스타일을 따른다.
 
 ## 먼저 읽을 것
 

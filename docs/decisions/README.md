@@ -1,6 +1,6 @@
 # 결정
 
-- [product-scope](product-scope.md): rota가 무엇을 대신하고 어디까지 맡는지, Baton과의 관계를 바꿀 때 읽는다.
+- [product-scope](product-scope.md): rota가 어디까지 맡는지와 앱의 형태를 바꿀 때 읽는다.
 - [remote-control-servers](remote-control-servers.md): RC 서버를 띄우고 지키는 방식, 스스로 전환하는 조건, 전환 때 RC 대화가 어떻게 되는지를 바꿀 때 읽는다.
 - [session-sync](session-sync.md): Code 세션 기록을 언제 어떻게 계정 사이에 맞추는지 바꿀 때 읽는다.
 - [cli-sign-in](cli-sign-in.md): 전환이 CLI를 옮기는 방식이나 CLI 로그인을 저장하고 받는 방식을 바꿀 때 읽는다.

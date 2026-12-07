@@ -37,5 +37,5 @@
 ## Evidence worth preserving
 
 - Claude Code 2.1.335(2026-12-05)의 `claude auth login`에는 `--claudeai`, `--console`, `--email <email>`, `--sso` 옵션이 있다. 브라우저가 돌려줄 수 없을 때는 "After you sign in, paste the code shown." 흐름으로 코드를 붙여 넣는다.
-- 키체인 항목 이름 규칙(`CLAUDE_CONFIG_DIR`이 있으면 그 경로의 sha256 앞 8자리가 붙는다), 30초 캐시, 갱신 잠금 파일, MCP 토큰이 같은 항목에 있다는 사실은 [Baton의 cli-sign-in 결정](https://github.com/toy-crane/claude-desktop-baton/blob/main/docs/decisions/cli-sign-in.md)에 있다.
+- 키체인 항목 이름에는 `CLAUDE_CONFIG_DIR`이 있으면 그 경로의 sha256 앞 8자리가 붙는다. Claude Code는 이 항목을 30초 캐시하고 갱신할 때 잠금 파일을 쓰며, MCP 토큰도 같은 항목에 있다.
 - 임시 설정 폴더에서 받은 로그인이 같은 모양(`claudeAiOauth`, `oauthAccount`)으로 남는지는 아직 확인하지 않았다.
