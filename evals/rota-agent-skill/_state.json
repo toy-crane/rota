@@ -60,5 +60,6 @@
     "oos-direct-remote-control",
     "oos-tmux-server"
   ],
-  "approved_spend_usd": null
+  "approved_spend_usd": 50,
+  "approved_on": "2026-12-07"
 }
