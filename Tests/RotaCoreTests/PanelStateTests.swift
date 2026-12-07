@@ -178,7 +178,8 @@ struct PanelStateTests {
             Alerts.confirmSwitch(to: "A", working: 1), Alerts.switchFailed(to: "A", message: "오류", putBack: "B"),
             Alerts.syncSkipped(to: "A", reason: "r"), Alerts.cliNotFollowing(to: "A", cli: nil),
             Alerts.cliFailed(to: "A", message: ""), Alerts.confirmRemove("A"), Alerts.addAccountReady,
-            Alerts.batonRunning, Alerts.commandLineInstalled(onPath: true),
+            Alerts.batonRunning, Alerts.offerBatonImport(count: 5), Alerts.batonImported(BatonImportReport(desktop: 1, cli: 1, found: 1)),
+            Alerts.batonImported(BatonImportReport()), Alerts.commandLineInstalled(onPath: true),
             Alerts.commandLineInstalled(onPath: false), Alerts.commandLineInstalled(onPath: nil), Alerts.commandLineFailed("오류"),
         ]
         for alert in all {

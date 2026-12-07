@@ -142,18 +142,3 @@ extension CLIAccounts {
         try saved.save(accountId, data)
     }
 }
-
-/// A saved CLI sign-in as rota stores it: `{"claudeAiOauth": …, "oauthAccount": …}`.
-struct CLISignInEntry {
-    let login: [String: Any]
-    let account: [String: Any]
-
-    init?(data: Data) {
-        guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let login = entry[CLIAccounts.loginKey] as? [String: Any],
-              let account = entry[CLIAccounts.accountKey] as? [String: Any] else { return nil }
-        self.login = login; self.account = account
-    }
-
-    var identity: Identity? { CLIAccounts.identity(account) }
-}

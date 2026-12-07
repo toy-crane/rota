@@ -26,14 +26,14 @@ struct RotaApp: App {
 
         Window("rota 설정", id: SettingsWindow.id) {
             SettingsView(state: SettingsState(rows: model.settingsRows, busy: model.phase != .idle, cliSignIn: model.cliSignIn,
-                                              launchAtLogin: model.launchAtLogin,
+                                              batonAccounts: model.batonAccounts, launchAtLogin: model.launchAtLogin,
                                               menuBarContent: model.menuBarContent, commandLineInstalled: model.commandLineInstalled,
                                               canCheckForUpdates: model.canCheckForUpdates, keeper: model.keeperPanel,
                                               nextName: model.keeperPanel.next.map { displayNames(model.accounts)[$0] ?? $0 }),
                          actions: SettingsActions(
                             addAccount: model.addAccount, remove: model.requestRemove, receiveCLISignIn: model.receiveCLISignIn,
                             submitCode: model.submitCLICode, cancelCLISignIn: model.cancelCLISignIn,
-                            dismissCLISignIn: model.dismissCLISignIn,
+                            dismissCLISignIn: model.dismissCLISignIn, importFromBaton: model.importFromBaton,
                             setLaunchAtLogin: model.setLaunchAtLogin, setMenuBarContent: model.setMenuBarContent,
                             installCommandLine: model.installCommandLine, checkForUpdates: model.checkForUpdates,
                             setAutoSwitch: model.setAutoSwitch, setFolder: { model.setFolder($0, on: $1) },

@@ -21,7 +21,7 @@ enum LiveAgent {
                 return StatusFacts(claudeRunning: LiveClaude().isRunning,
                                    menuBarAppRunning: ControlClient.isListening(paths.controlSocket),
                                    workingSessions: switcher.workingSessions(),
-                                   batonRunning: BatonApp.isRunning,
+                                   batonAccounts: BatonImport.accounts(.live).count, batonRunning: BatonApp.isRunning,
                                    syncPreview: preview.summary + notes,
                                    remoteSessions: RemoteSessions.running(registry: claude.cliSessions))
             },
@@ -136,9 +136,7 @@ enum CommandLineTool {
 
 /// Claude Desktop Baton, which rota replaces and must not run beside (docs/decisions/product-scope.md).
 enum BatonApp {
-    static let bundleId = "com.toycrane.claude-desktop-baton"
-
     static var isRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).filter { !$0.isTerminated }.isEmpty
+        !NSRunningApplication.runningApplications(withBundleIdentifier: BatonPaths.bundleId).filter { !$0.isTerminated }.isEmpty
     }
 }
