@@ -56,9 +56,17 @@ build/rota.app/Contents/MacOS/RotaApp --snapshot /tmp/rota-snap   # 견본 계�
 scripts/release.sh              # Developer ID 서명, 공증, zip, DMG, 업데이트 피드
 ```
 
-`--disable-keychain`은 SwiftPM이 github.com 로그인 정보를 키체인에서 찾다가 보이지 않는 확인 창에서 멈추는 일을 막습니다. 배포에는 Developer ID Application 인증서, `xcrun notarytool store-credentials rota`로 만든 공증 프로필, 로그인 키체인의 rota용 Sparkle 업데이트 서명 키, `release-notes/<버전>.md`가 필요합니다. 공개 키는 `scripts/build-app.sh`의 `SPARKLE_PUBLIC_KEY` 기본값에 들어 있고, 비우면 그 빌드는 업데이트를 확인하지 않습니다. 지금 배포하는 맥은 맥 미니입니다.
+`--disable-keychain`은 SwiftPM이 github.com 로그인 정보를 키체인에서 찾다가 보이지 않는 확인 창에서 멈추는 일을 막습니다. Sparkle 공개 키는 `scripts/build-app.sh`의 `SPARKLE_PUBLIC_KEY` 기본값에 들어 있고, 비우면 그 빌드는 업데이트를 확인하지 않습니다.
 
 `ROTA_HOME=<폴더>`를 주면 rota가 읽고 쓰는 파일 경로가 그 폴더 아래로 옮겨 가서, 견본 계정으로 `rota accounts`와 `rota status`를 시험할 수 있습니다. `ROTA_CLAUDE=<실행 파일>`을 함께 주면 RC 서버와 이어 붙이기가 진짜 Claude Code 대신 그 대역을 띄우므로, 견본 홈의 git 저장소로 `rota rc on|off|remove|list`를 시험할 수 있습니다. 키체인 항목은 옮겨 가지 않아 `rota usage`는 실제 "Claude Safe Storage"를 읽고, `rota switch`는 설치된 앱을 켭니다.
+
+## 릴리스
+
+`scripts/build-app.sh`의 `VERSION`을 올리고 `release-notes/<버전>.md`를 쓴 릴리스 PR을 main에 머지하면, GitHub Actions(`.github/workflows/release.yml`)가 서명, 공증, zip, DMG, `appcast.xml`을 만들고 `rota <버전>` 릴리스를 냅니다. 노트는 업데이트 창과 릴리스 설명에 그대로 쓰입니다. `VERSION`의 태그가 이미 있으면 아무것도 하지 않고, 노트가 없으면 실패합니다. 실패한 릴리스는 고친 뒤 Actions의 Release 워크플로를 main에서 다시 실행합니다.
+
+서명 재료는 main에서만 쓸 수 있는 `release` environment의 Secrets에 있습니다. Developer ID 인증서(`DEVELOPER_ID_P12_BASE64`, `DEVELOPER_ID_P12_PASSWORD`), 공증용 App Store Connect API 키(`NOTARY_API_KEY_P8`, `NOTARY_API_KEY_ID`, `NOTARY_API_ISSUER_ID`), Sparkle 개인 키(`SPARKLE_ED_PRIVATE_KEY`)입니다. 원본은 1Password와 맥 미니의 로그인 키체인에 있습니다.
+
+CI가 막혔을 때는 맥 미니에서 `scripts/release.sh`로 같은 파일을 만들고, 스크립트가 마지막에 알려 주는 `gh release create` 명령으로 냅니다. 이때는 Developer ID Application 인증서, `xcrun notarytool store-credentials rota`로 만든 공증 프로필, 로그인 키체인의 Sparkle 업데이트 서명 키를 씁니다.
 
 ## 라이선스
 

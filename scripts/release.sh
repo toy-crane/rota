@@ -8,11 +8,19 @@
 # `generate_keys` (under .build/artifacts after a build) and back it up; its public half is the
 # SPARKLE_PUBLIC_KEY default in scripts/build-app.sh. Release notes go in release-notes/<version>.md first: they are shown in the update
 # window and used as the GitHub release's notes.
+# Without a keychain (as in .github/workflows/release.yml), pass the credentials in the environment instead:
+#   NOTARY_KEY (path to an App Store Connect API .p8), NOTARY_KEY_ID, NOTARY_ISSUER  replace the notarytool profile
+#   SPARKLE_ED_PRIVATE_KEY (as exported by `generate_keys -x`)                      replaces the Keychain signing key
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NAME="rota"
 PROFILE="${NOTARY_PROFILE:-rota}"
+if [ -n "${NOTARY_KEY:-}" ]; then
+  NOTARY_AUTH=(--key "$NOTARY_KEY" --key-id "${NOTARY_KEY_ID:?NOTARY_KEY_ID is needed with NOTARY_KEY}" --issuer "${NOTARY_ISSUER:?NOTARY_ISSUER is needed with NOTARY_KEY}")
+else
+  NOTARY_AUTH=(--keychain-profile "$PROFILE")
+fi
 VERSION="$(awk -F'"' '/^VERSION=/ {print $2}' scripts/build-app.sh)"
 NOTES="${RELEASE_NOTES:-release-notes/$VERSION.md}"
 [ -s "$NOTES" ] || { echo "Write the release notes for $VERSION to $NOTES first." >&2; exit 1; }
@@ -25,7 +33,7 @@ APP="build/$NAME.app"
 ZIP="build/rota-$VERSION.zip"
 
 ditto -c -k --keepParent "$APP" "$ZIP"
-xcrun notarytool submit "$ZIP" --keychain-profile "$PROFILE" --wait
+xcrun notarytool submit "$ZIP" "${NOTARY_AUTH[@]}" --wait
 xcrun stapler staple "$APP"
 xcrun stapler validate "$APP"
 spctl --assess --type execute --verbose "$APP"
@@ -42,7 +50,7 @@ ditto "$APP" "$STAGE/$NAME.app"
 ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname "$NAME" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
-xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait
+xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait
 xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose "$DMG"
@@ -56,9 +64,16 @@ cp "$ZIP" "$FEED_DIR/"
 cp "$NOTES" "$FEED_DIR/rota-$VERSION.md"
 GENERATE_APPCAST="$(find .build/artifacts -path '*Sparkle/bin/generate_appcast' -type f | head -1)"
 [ -x "$GENERATE_APPCAST" ] || { echo "Sparkle's generate_appcast was not found under .build/artifacts." >&2; exit 1; }
-"$GENERATE_APPCAST" --embed-release-notes \
-  --download-url-prefix "https://github.com/toy-crane/rota/releases/download/v$VERSION/" \
-  -o build/appcast.xml "$FEED_DIR"
+appcast() {
+  "$GENERATE_APPCAST" "$@" --embed-release-notes \
+    --download-url-prefix "https://github.com/toy-crane/rota/releases/download/v$VERSION/" \
+    -o build/appcast.xml "$FEED_DIR"
+}
+if [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then
+  printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | appcast --ed-key-file -
+else
+  appcast
+fi
 grep -q "sparkle:edSignature" build/appcast.xml || { echo "appcast.xml has no EdDSA signature." >&2; exit 1; }
 rm -rf "$FEED_DIR"
 
