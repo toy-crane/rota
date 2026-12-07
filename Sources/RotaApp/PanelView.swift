@@ -28,7 +28,7 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if batonRunning {
-                Text("Claude Desktop Baton이 켜져 있어 전환하지 않습니다. Baton을 꺼 주세요.")
+                Text("Baton을 꺼야 전환할 수 있습니다.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, PanelMetrics.inset).padding(.top, 8).padding(.bottom, 2)
@@ -48,7 +48,7 @@ struct PanelView: View {
                 PanelDivider()
             }
             if state.rows.isEmpty {
-                Text("저장된 계정이 없습니다. rota 설정에서 계정을 추가해 주세요.")
+                Text("rota 설정에서 계정을 추가해 주세요.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 10)
@@ -213,7 +213,7 @@ private struct OtherAccountRow: View {
                         .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 7).padding(.vertical, 1.5)
                         .background(Capsule().fill(Color.accentColor.opacity(0.16)))
-                        .help("지금 계정이 한도에 닿으면 자동 전환이 이 계정으로 넘어갑니다.")
+                        .help("한도에 닿으면 이 계정으로 넘어갑니다.")
                 }
                 if row.isCLI {
                     Text("CLI")
@@ -221,7 +221,7 @@ private struct OtherAccountRow: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 5).padding(.vertical, 1.5)
                         .overlay(Capsule().strokeBorder(.secondary.opacity(0.6), lineWidth: 0.75))
-                        .help("Claude Code CLI가 이 계정에 로그인해 있습니다.")
+                        .help("CLI가 이 계정에 로그인해 있습니다.")
                 }
                 Spacer(minLength: 6)
                 if row.isTarget {
@@ -284,7 +284,7 @@ private struct AutoSwitchSection: View {
                 Spacer()
                 Toggle("자동 전환", isOn: Binding(get: { keeper.autoSwitch }, set: setAutoSwitch))
                     .toggleStyle(.switch).controlSize(.mini).labelsHidden()
-                    .help("켜 두면 지금 계정의 5H나 WK가 100%일 때 CLI 로그인이 저장된 다음 순번 계정으로 스스로 넘어갑니다.")
+                    .help(AutoSwitchCopy.description)
             }
             ForEach(Array(keeper.lines.enumerated()), id: \.offset) { _, line in
                 Text(line.text)

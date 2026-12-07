@@ -39,7 +39,7 @@ struct KeeperPanelTests {
     @Test func aSwitchThatJustHappenedIsBoldWithTheReasonAndTheReopenedConversations() {
         let p = panel { $0.lastSwitch = AutoSwitchEvent(at: at(14, 20), from: A, to: B, reason: .session, carried: 2) }
         #expect(p.lines == [PanelLine("방금 14:20 · toycrane1 → toycrane2 (5H 한도)", emphasized: true),
-                            PanelLine("끊긴 RC 대화 2개를 이어 열었음")])
+                            PanelLine("RC 대화 2개를 이어 붙였습니다.")])
     }
 
     // Acceptance 13: a failed automatic switch shows what happened, that it was put back, and the pause.
@@ -47,7 +47,7 @@ struct KeeperPanelTests {
         let failure = AutoSwitchFailure(at: at(14, 20), from: A, to: B, reason: .session, message: "Claude가 계정을 확인하지 않았습니다.", putBack: true)
         let p = panel { $0.lastFailure = failure; $0.pausedUntil = at(14, 50) }
         #expect(p.lines == [PanelLine("자동 전환 실패 14:20 · toycrane1 → toycrane2", emphasized: true),
-                            PanelLine("Claude가 계정을 확인하지 않았습니다. toycrane1 계정으로 되돌렸습니다. 14:50까지 자동 전환을 쉽니다.")])
+                            PanelLine("Claude가 계정을 확인하지 않았습니다. toycrane1 계정으로 되돌렸습니다. 14:50까지 쉽니다.")])
         #expect(p.problem)
         #expect(!panel { $0.lastFailure = failure; $0.failureSeen = true }.problem)
     }
@@ -55,7 +55,7 @@ struct KeeperPanelTests {
     // Acceptance 11: no next in line raises the dot and says why.
     @Test func noAccountNextInLineSaysSoAndRaisesTheDot() {
         let p = panel(next: nil)
-        #expect(p.lines.first?.text == "다음 순번이 없습니다. 다른 계정이 모두 한도에 닿았거나 CLI 로그인이 없습니다.")
+        #expect(p.lines.first?.text == "넘어갈 계정이 없습니다. 모두 한도에 닿았거나 CLI 로그인이 없습니다.")
         #expect(p.problem)
         #expect(p.next == nil)
         // With the automatic switch off, nothing of it shows (as in rota-foundation).
@@ -65,7 +65,7 @@ struct KeeperPanelTests {
 
     @Test func waitingForQuietSessionsIsShown() {
         let p = panel(decision: .waiting(target: B, reason: .week, since: at(14, 25), deadline: at(14, 35)))
-        #expect(p.lines.first == PanelLine("WK 한도에 닿아 toycrane2 계정으로 넘어가려고 세션이 조용해지기를 기다립니다 · 늦어도 14:35", emphasized: true))
+        #expect(p.lines.first == PanelLine("WK 한도에 닿았습니다. 늦어도 14:35에 toycrane2(으)로 넘어갑니다.", emphasized: true))
     }
 
     // Acceptance 8: a folder waiting for a person is yellow with its hint, and the menu bar gets a dot.

@@ -20,7 +20,7 @@ public enum RCFolderError: Error, Equatable, Sendable {
         switch self {
         case .notFound(let path): return "\(Paths.tilde(path)) 폴더를 찾지 못했습니다."
         case .notRepository(let path):
-            return "\(Paths.tilde(path))은(는) git 저장소가 아니어서 넣지 않았습니다. Remote Control 세션마다 worktree를 따로 만들기 때문에 git 저장소만 넣을 수 있습니다."
+            return "\(Paths.tilde(path))은(는) git 저장소가 아닙니다. git 저장소만 넣을 수 있습니다."
         }
     }
 }

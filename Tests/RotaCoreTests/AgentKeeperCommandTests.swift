@@ -74,7 +74,7 @@ struct AgentKeeperCommandTests {
         let out = await AgentCommand.run(["rc", "on", "notes"], context(f, k, app))
 
         #expect(out.code == 1)
-        #expect(out.text.contains("git 저장소가 아니어서 넣지 않았습니다"))
+        #expect(out.text.contains("git 저장소가 아닙니다"))
     }
 
     @Test func rcOffNeedsAFolderOnTheListAndHandsItToTheApp() async throws {

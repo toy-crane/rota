@@ -15,7 +15,7 @@ struct RCFolderListTests {
         #expect(f.folders.all().map(\.name) == ["nexus"])
 
         #expect(throws: RCFolderError.notRepository(notes.path)) { try f.folders.add(notes, home: f.home) }
-        #expect(RCFolderError.notRepository(notes.path).message.contains("git 저장소가 아니어서 넣지 않았습니다"))
+        #expect(RCFolderError.notRepository(notes.path).message.contains("git 저장소가 아닙니다"))
         #expect(f.folders.all().map(\.name) == ["nexus"])
     }
 

@@ -169,7 +169,7 @@ struct PanelStateTests {
     @Test func removingAsksFirst() {
         let alert = Alerts.confirmRemove("ODD · toycrane4")
         #expect(alert.buttons == ["빼기", "취소"])
-        #expect(alert.message.contains("사본만 지웁니다"))
+        #expect(alert.message.contains("로그인을 지웁니다"))
     }
 
     // AC16: every alert the app can show is in Korean.

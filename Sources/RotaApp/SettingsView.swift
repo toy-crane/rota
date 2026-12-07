@@ -131,9 +131,6 @@ private struct AccountsTab: View {
                     Button("Baton에서 가져오기…", action: actions.importFromBaton).disabled(state.busy)
                 }
             }
-            Text("데스크톱 로그인 뒤 CLI 로그인까지 한 흐름으로 받습니다. 지금 쓰는 CLI 로그인과 Remote Control 서버는 바뀌지 않습니다.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
 
             if let status = state.cliSignIn {
                 CLISignInBox(status: status, actions: actions)
@@ -176,7 +173,7 @@ private struct AccountLine: View {
                     Button("로그인 필요", action: receive)
                         .buttonStyle(.link).font(.system(size: 11, weight: .semibold))
                         .disabled(busy)
-                        .help("이 계정의 CLI 로그인만 다시 받습니다.")
+                        .help("이 계정의 CLI 로그인을 받습니다.")
                 }
             }
             .frame(width: 80)
@@ -199,14 +196,14 @@ private struct CLISignInBox: View {
             Text("CLI 로그인 · \(status.accountName)").font(.system(size: 13, weight: .semibold))
             switch status.stage {
             case .starting:
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("CLI 로그인을 시작하는 중입니다.") }
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("시작하는 중…") }
             case .waiting(let url):
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(status.email.map { "브라우저에서 \($0) 계정으로 허용해 주세요." } ?? "브라우저에서 이 계정으로 허용해 주세요.")
                 }
                 if let url {
-                    Text("브라우저가 rota로 돌려주지 못하면 아래 주소에서 로그인하고 화면의 코드를 넣어 주세요. 다른 기기에서 승인해도 됩니다.")
+                    Text("브라우저가 rota로 돌아오지 않으면 아래 주소에서 로그인하고 받은 코드를 넣어 주세요.")
                         .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Link("로그인 주소 열기", destination: url).font(.system(size: 12))
@@ -223,9 +220,9 @@ private struct CLISignInBox: View {
                     }
                 }
             case .saving:
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("CLI 로그인을 확인하고 저장하는 중입니다.") }
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("저장하는 중…") }
             case .done:
-                Label("CLI 로그인을 저장했습니다. 다음 전환부터 CLI도 함께 넘어갑니다.", systemImage: "checkmark.circle")
+                Label("CLI 로그인을 저장했습니다.", systemImage: "checkmark.circle")
             case .failed(let message):
                 Text(message).fixedSize(horizontal: false, vertical: true)
             }
@@ -266,12 +263,7 @@ private struct RemoteControlTab: View {
                 if state.keeper.autoSwitch {
                     LabeledContent("다음 순번") { Text(state.nextName ?? "없음").foregroundStyle(.secondary) }
                 }
-                Text("""
-                지금 계정의 5H나 WK 사용량이 100%가 되면, CLI 로그인이 저장된 계정 가운데 한도에 닿지 않고 5H 사용률이 가장 \
-                낮은 계정으로 넘어갑니다. 2분 안에 읽은 사용량으로만 움직이고, Fable 같은 모델별 주간 한도는 기준이 아닙니다. \
-                2분 안에 일한 세션이 있으면 조용해질 때까지 기다리되 10분을 넘기지 않습니다. 실패하면 이전 계정으로 되돌리고 \
-                30분 동안 쉽니다. 이전 계정의 한도가 풀려도 저절로 돌아가지 않습니다. 이 맥에서만 켜집니다.
-                """)
+                Text(AutoSwitchCopy.description)
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } header: { Text("자동 전환") }
 
@@ -295,7 +287,7 @@ private struct RemoteControlTab: View {
                     Button("다른 폴더 선택…", action: actions.chooseFolder)
                     Spacer()
                 }
-                Text("켜 둔 폴더마다 rota가 Remote Control 서버를 띄우고, 멈추면 다시 띄우며, 전환하면 새 계정으로 다시 띄웁니다. 세션마다 새 worktree에서 auto 권한 모드로 일합니다. 폴더가 하나라도 켜져 있으면 맥이 한가해도 잠들지 않습니다.")
+                Text("켜 둔 폴더마다 Remote Control 서버를 계속 띄워 둡니다.")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } header: { Text("RC 폴더") }
         }

@@ -143,7 +143,7 @@ extension AppModel {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "RC 켜기"
-        panel.message = "Remote Control 서버를 계속 띄워 둘 git 저장소를 고르세요."
+        panel.message = "Remote Control을 켤 git 저장소를 고르세요."
         panel.directoryURL = Home.url.appendingPathComponent("code")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         setFolder(url.path, on: true)

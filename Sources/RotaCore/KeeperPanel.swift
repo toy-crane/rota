@@ -24,6 +24,11 @@ public struct RCFolderRow: Equatable, Sendable, Identifiable {
     }
 }
 
+/// What the automatic switch does, in the panel's switch help and the settings window.
+public enum AutoSwitchCopy {
+    public static let description = "5H나 WK 한도에 닿으면 여유가 가장 많은 계정으로 넘어갑니다."
+}
+
 /// rota-keeper's part of the panel, derived from plain values so the rules can be tested.
 public struct KeeperPanel: Equatable, Sendable {
     public let autoSwitch: Bool
@@ -61,17 +66,17 @@ public struct KeeperPanel: Equatable, Sendable {
             lines.append(PanelLine("자동 전환 실패 \(clock(failure.at)) · \(short(failure.from)) → \(short(failure.to))", emphasized: true))
             var detail = failure.message
             if failure.putBack { detail += " \(short(failure.from)) 계정으로 되돌렸습니다." }
-            if let paused { detail += " \(UsageText.format(paused, "HH:mm", timeZone: timeZone))까지 자동 전환을 쉽니다." }
+            if let paused { detail += " \(UsageText.format(paused, "HH:mm", timeZone: timeZone))까지 쉽니다." }
             lines.append(PanelLine(detail))
         } else if state.autoSwitch, case .waiting(let target, let reason, _, let deadline) = decision {
-            lines.append(PanelLine("\(reason.text)에 닿아 \(short(target)) 계정으로 넘어가려고 세션이 조용해지기를 기다립니다 · 늦어도 \(UsageText.format(deadline, "HH:mm", timeZone: timeZone))",
+            lines.append(PanelLine("\(reason.text)에 닿았습니다. 늦어도 \(UsageText.format(deadline, "HH:mm", timeZone: timeZone))에 \(short(target))(으)로 넘어갑니다.",
                                    emphasized: true))
         } else if state.autoSwitch, next == nil {
-            lines.append(PanelLine("다음 순번이 없습니다. 다른 계정이 모두 한도에 닿았거나 CLI 로그인이 없습니다.", emphasized: true))
+            lines.append(PanelLine("넘어갈 계정이 없습니다. 모두 한도에 닿았거나 CLI 로그인이 없습니다.", emphasized: true))
         } else if let event = state.lastSwitch {
             if now.timeIntervalSince(event.at) < recent {
                 lines.append(PanelLine("방금 \(clock(event.at)) · \(short(event.from)) → \(short(event.to)) (\(event.reason.text))", emphasized: true))
-                if event.carried > 0 { lines.append(PanelLine("끊긴 RC 대화 \(event.carried)개를 이어 열었음")) }
+                if event.carried > 0 { lines.append(PanelLine("RC 대화 \(event.carried)개를 이어 붙였습니다.")) }
             } else {
                 lines.append(PanelLine("마지막 \(clock(event.at)) · \(short(event.from)) → \(short(event.to))"))
             }
