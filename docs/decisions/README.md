@@ -7,3 +7,4 @@
 - [release](release.md): 새 버전을 언제 어디서 어떻게 내는지, 릴리스 노트와 서명 재료를 어떻게 다루는지 바꿀 때 읽는다.
 - [agent-cli](agent-cli.md): 명령줄로 할 수 있는 일, 명령이 전환을 메뉴 막대 앱에 맡기는 방식, 앱에 싣는 에이전트 스킬을 바꿀 때 읽는다.
 - [status-notices](status-notices.md): 전환 같은 소식을 언제 어디로 알리는지, 알림 문구와 메뉴 막대 점을 바꿀 때 읽는다.
+- [readme-content](readme-content.md): 루트 README에 무엇을 두고 무엇을 `docs/`로 보낼지 바꿀 때 읽는다.
