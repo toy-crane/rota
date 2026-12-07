@@ -58,9 +58,10 @@ struct SettingsView: View {
     }
 }
 
+/// The content size; with the 52-point title bar that holds the tabs, the window is 480×520 on every tab.
 enum SettingsMetrics {
     static let width: CGFloat = 480
-    static let height: CGFloat = 520
+    static let height: CGFloat = 468
 }
 
 /// A rounded list box, as the Accounts table and the Remote Control folder list draw it.
