@@ -43,3 +43,15 @@ rota의 자동 업데이트는 Sparkle 2로 한다. 버전은 `Package.swift`에
 
 읽은 내용은 `Package.swift`에 고정한 버전과 맞춰 보고, 둘이 다르면 그 태그의 헤더를 확인한다.
 <!-- END stack-context: Sparkle -->
+
+<!-- BEGIN stack-context: GitHub Actions -->
+## GitHub Actions (릴리스 자동화)
+
+rota의 릴리스는 GitHub Actions의 호스팅 macOS 러너에서 돈다([release](docs/decisions/release.md)). GitHub은 Actions용 공식 에이전트 스킬을 내지 않고, 문서를 `llms.txt`와 마크다운 API로 낸다. 워크플로, 러너 이미지, Secrets, environment, 릴리스 권한을 건드리는 작업을 시작할 때 그때그때 읽는다. 사본을 저장소에 두지 않는다.
+
+- https://docs.github.com/llms.txt (문서 목록과 API 안내)
+- `https://docs.github.com/api/article/body?pathname=<문서 경로>` 로 문서 한 편을 마크다운으로 받는다. 경로는 `https://docs.github.com/api/search/v1?query=<검색어>&language=en&version=free-pro-team@latest` 로 찾는다.
+- https://github.com/actions/runner-images/tree/main/images/macos (macOS 러너 이미지별 Xcode, Swift 버전)
+
+읽은 내용은 워크플로가 고른 러너 이미지의 Xcode 버전, 그리고 이 맥의 `xcodebuild -version`과 맞춰 본다.
+<!-- END stack-context: GitHub Actions -->
