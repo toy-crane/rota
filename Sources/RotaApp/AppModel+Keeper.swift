@@ -43,7 +43,7 @@ extension AppModel {
 
     var keeperPanel: KeeperPanel {
         KeeperPanel.make(state: keeperState, decision: decision, next: nextInLine, servers: servers,
-                         candidates: codeRepositories, names: displayNames(accounts), now: now)
+                         names: displayNames(accounts), now: now)
     }
 
     /// The usage the automatic switch may act on: fetched successfully, with when.
@@ -61,7 +61,6 @@ extension AppModel {
     /// Servers start once the login shell's PATH is known, so their sessions find the person's tools.
     func startKeeper() {
         keeperState = keeper.store.load()
-        refreshCodeRepositories()
         let environment = launchEnvironment
         Task.detached {
             environment.load()
@@ -101,12 +100,7 @@ extension AppModel {
         updateSleepAssertion()
     }
 
-    func refreshCodeRepositories() {
-        codeRepositories = GitRepository.candidates(in: Home.url.appendingPathComponent("code"))
-    }
-
     func keeperPanelOpened() {
-        refreshCodeRepositories()
         if keeperState.lastFailure != nil && !keeperState.failureSeen {
             keeperState = keeper.store.update { $0.failureSeen = true }
         }
@@ -114,8 +108,8 @@ extension AppModel {
 
     // MARK: the RC folder list
 
-    /// Turns a folder on or off, as the panel's switches, the settings window and `rota rc on|off` do. Returns why a
-    /// folder could not be added; with `showErrors` that reason is also shown in an alert.
+    /// Turns a folder on or off, adding it when it is not listed, as the panel's switches, the settings window and
+    /// `rota rc on|off` do. Returns why a folder could not be added; with `showErrors` that reason is also shown in an alert.
     @discardableResult
     func setFolder(_ path: String, on: Bool, showErrors: Bool = true) -> String? {
         var failure: String?
@@ -134,7 +128,14 @@ extension AppModel {
         return failure
     }
 
-    /// "다른 폴더 선택…": any folder outside `~/code`.
+    /// Takes a folder off the list and stops rota's server for it, as the settings window's "빼기", the panel row's
+    /// "목록에서 빼기" and `rota rc remove` do.
+    func removeFolder(_ path: String) {
+        keeper.supervisor.remove(path)
+        keeperTick()
+    }
+
+    /// "폴더 추가…": any git repository the person picks.
     func chooseFolder() {
         closePanel()
         NSApp.activate()
@@ -142,16 +143,15 @@ extension AppModel {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "RC 켜기"
-        panel.message = "Remote Control 서버를 계속 띄워 둘 git 저장소를 고르세요."
-        panel.directoryURL = Home.url.appendingPathComponent("code")
+        panel.prompt = "추가"
+        panel.message = "Remote Control을 켤 git 저장소를 고르세요."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         setFolder(url.path, on: true)
     }
 
     /// Keeps the Mac from idle sleep while any folder is on.
     private func updateSleepAssertion() {
-        let wanted = !keeper.supervisor.folders.all().isEmpty
+        let wanted = !keeper.supervisor.folders.active().isEmpty
         if wanted, sleepAssertion == 0 {
             var id: IOPMAssertionID = 0
             if IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),

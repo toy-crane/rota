@@ -21,7 +21,7 @@ enum LiveAgent {
                 return StatusFacts(claudeRunning: LiveClaude().isRunning,
                                    menuBarAppRunning: ControlClient.isListening(paths.controlSocket),
                                    workingSessions: switcher.workingSessions(),
-                                   batonAccounts: BatonImport.accounts(.live).count, batonRunning: BatonApp.isRunning,
+                                   batonRunning: BatonApp.isRunning,
                                    syncPreview: preview.summary + notes,
                                    remoteSessions: RemoteSessions.running(registry: claude.cliSessions))
             },
@@ -34,10 +34,8 @@ enum LiveAgent {
     static func keeperFacts(paths: AppPaths, claude: ClaudePaths) -> KeeperFacts {
         let folders = RCFolderStore(file: paths.rcFolders)
         let table = LiveProcessTable()
-        let listed = Set(folders.all().map(\.path))
         return KeeperFacts(
             folders: RCSupervisor.readViews(folders: folders, stateFile: paths.rcServers, table: table),
-            candidates: GitRepository.candidates(in: Home.url.appendingPathComponent("code")).filter { !listed.contains(Paths.canonical($0)) },
             carried: CarryOver.readSessions(stateFile: paths.rcCarried, table: table),
             state: KeeperStore(file: paths.keeper).load(),
             recentConversations: RecentActivity.conversations(projects: claude.projects))
@@ -138,7 +136,9 @@ enum CommandLineTool {
 
 /// Claude Desktop Baton, which rota replaces and must not run beside (docs/decisions/product-scope.md).
 enum BatonApp {
+    static let bundleId = "com.toycrane.claude-desktop-baton"
+
     static var isRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: BatonPaths.bundleId).filter { !$0.isTerminated }.isEmpty
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).filter { !$0.isTerminated }.isEmpty
     }
 }

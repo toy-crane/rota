@@ -18,6 +18,8 @@ public enum RCServerState: Equatable, Sendable, Codable {
     /// Another `claude remote-control` that rota did not start serves this folder; rota leaves it alone.
     case servedElsewhere
     case notRepository
+    /// Switched off: on the list with no server.
+    case off
 
     /// The few words the panel shows under the folder's name.
     public func text(timeZone: TimeZone = .current) -> String {
@@ -31,6 +33,7 @@ public enum RCServerState: Equatable, Sendable, Codable {
         case .needsLogin: return "로그인 필요"
         case .servedElsewhere: return "다른 곳에서 실행 중"
         case .notRepository: return "git 저장소 아님"
+        case .off: return "꺼짐"
         }
     }
 
@@ -63,6 +66,7 @@ public enum RCServerState: Equatable, Sendable, Codable {
         case .needsLogin: return "needsLogin"
         case .servedElsewhere: return "servedElsewhere"
         case .notRepository: return "notRepository"
+        case .off: return "off"
         }
     }
 }
@@ -217,7 +221,7 @@ public final class RCSupervisor: @unchecked Sendable {
 
     // MARK: requests
 
-    /// Puts a folder on the list and starts its server at once.
+    /// Puts a folder on the list, or turns a listed one on, and starts its server at once.
     @discardableResult
     public func turnOn(_ folder: URL, now: Date = Date()) throws(RCFolderError) -> RCFolder {
         let added = try folders.add(folder, now: now, home: answers.home)
@@ -232,9 +236,19 @@ public final class RCSupervisor: @unchecked Sendable {
         return added
     }
 
-    /// Takes a folder off the list and stops rota's server for it.
+    /// Turns a folder off, keeping it on the list, and stops rota's server for it.
     public func turnOff(_ path: String, now: Date = Date()) {
+        folders.turnOff(path)
+        stop(path, now: now)
+    }
+
+    /// Takes a folder off the list and stops rota's server for it.
+    public func remove(_ path: String, now: Date = Date()) {
         folders.remove(path)
+        stop(path, now: now)
+    }
+
+    private func stop(_ path: String, now: Date) {
         lock.lock()
         if var record = records[path] {
             record.restart = false
@@ -292,7 +306,8 @@ public final class RCSupervisor: @unchecked Sendable {
     public func tick(now: Date = Date()) -> [RCServerView] {
         launcher.reap(serverPids())
         let snapshot = table.snapshot()
-        let listed = folders.all()
+        let all = folders.all()
+        let listed = all.filter(\.isOn)
         lock.lock()
         let before = records
         adoptOrphans(snapshot, listed: listed, now: now)
@@ -351,7 +366,7 @@ public final class RCSupervisor: @unchecked Sendable {
             records[path] = nil
         }
         let changed = records != before
-        let result = Self.views(listed, records)
+        let result = Self.views(all, records)
         lock.unlock()
         if changed { save() }
         return result
@@ -501,6 +516,7 @@ public final class RCSupervisor: @unchecked Sendable {
 
     static func views(_ listed: [RCFolder], _ records: [String: RCServerRecord]) -> [RCServerView] {
         listed.map { folder in
+            guard folder.isOn else { return RCServerView(folder: folder, state: .off) }
             let record = records[folder.path]
             return RCServerView(folder: folder, state: record?.state ?? .starting, account: record?.account, pid: record?.pid, note: record?.note)
         }
@@ -511,6 +527,7 @@ public final class RCSupervisor: @unchecked Sendable {
     public static func readViews(folders: RCFolderStore, stateFile: URL, table: ProcessTable, now: Date = Date()) -> [RCServerView] {
         let records = load(stateFile)
         return folders.all().map { folder in
+            guard folder.isOn else { return RCServerView(folder: folder, state: .off) }
             guard var record = records[folder.path] else { return RCServerView(folder: folder, state: .starting) }
             if let pid = record.pid, let start = record.startTime, !table.isAlive(pid, startTime: start) {
                 record.pid = nil

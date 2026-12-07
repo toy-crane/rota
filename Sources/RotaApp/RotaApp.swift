@@ -17,7 +17,7 @@ struct RotaApp: App {
             PanelView(state: model.panel, keeper: model.keeperPanel, update: model.updater.notice.version, batonRunning: model.batonRunning,
                       actions: PanelActions(select: model.select, setAutoSwitch: model.setAutoSwitch,
                                             setFolder: { model.setFolder($0, on: $1) }, chooseFolder: model.chooseFolder,
-                                            openSettings: model.openSettings, checkForUpdates: model.checkForUpdates, quit: model.quit))
+                                            removeFolder: model.removeFolder, openSettings: model.openSettings, checkForUpdates: model.checkForUpdates, quit: model.quit))
                 .onAppear { model.panelOpened() }
         } label: {
             MenuBarLabelView(model: model, openTab: { settingsTab = $0 })
@@ -26,18 +26,18 @@ struct RotaApp: App {
 
         Window("rota 설정", id: SettingsWindow.id) {
             SettingsView(state: SettingsState(rows: model.settingsRows, busy: model.phase != .idle, cliSignIn: model.cliSignIn,
-                                              batonAccounts: model.batonAccounts, launchAtLogin: model.launchAtLogin,
+                                              launchAtLogin: model.launchAtLogin,
                                               menuBarContent: model.menuBarContent, commandLineInstalled: model.commandLineInstalled,
                                               canCheckForUpdates: model.canCheckForUpdates, keeper: model.keeperPanel,
                                               nextName: model.keeperPanel.next.map { displayNames(model.accounts)[$0] ?? $0 }),
                          actions: SettingsActions(
                             addAccount: model.addAccount, remove: model.requestRemove, receiveCLISignIn: model.receiveCLISignIn,
                             submitCode: model.submitCLICode, cancelCLISignIn: model.cancelCLISignIn,
-                            dismissCLISignIn: model.dismissCLISignIn, importFromBaton: model.importFromBaton,
+                            dismissCLISignIn: model.dismissCLISignIn,
                             setLaunchAtLogin: model.setLaunchAtLogin, setMenuBarContent: model.setMenuBarContent,
                             installCommandLine: model.installCommandLine, checkForUpdates: model.checkForUpdates,
                             setAutoSwitch: model.setAutoSwitch, setFolder: { model.setFolder($0, on: $1) },
-                            chooseFolder: model.chooseFolder),
+                            chooseFolder: model.chooseFolder, removeFolder: model.removeFolder),
                          tab: $settingsTab)
                 .onAppear { model.settingsOpened() }
         }

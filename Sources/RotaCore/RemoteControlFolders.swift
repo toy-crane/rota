@@ -1,12 +1,24 @@
 import Foundation
 
-/// A folder on the RC folder list: rota keeps a Remote Control server running for it.
+/// A folder the person added to the RC folder list: while it is on, rota keeps a Remote Control server running for it.
 public struct RCFolder: Codable, Equatable, Sendable, Identifiable {
     /// Absolute, symlinks resolved, as a process's working folder reads.
     public let path: String
     public var addedAt: Double
+    /// Off keeps the folder on the list with no server.
+    public var isOn: Bool
 
-    public init(path: String, addedAt: Double) { self.path = path; self.addedAt = addedAt }
+    public init(path: String, addedAt: Double, isOn: Bool = true) { self.path = path; self.addedAt = addedAt; self.isOn = isOn }
+
+    enum CodingKeys: String, CodingKey { case path, addedAt, isOn }
+
+    /// Lists written before folders could be off hold only folders that were on.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        path = try values.decode(String.self, forKey: .path)
+        addedAt = try values.decode(Double.self, forKey: .addedAt)
+        isOn = try values.decodeIfPresent(Bool.self, forKey: .isOn) ?? true
+    }
 
     public var id: String { path }
     public var name: String { URL(fileURLWithPath: path).lastPathComponent }
@@ -20,7 +32,7 @@ public enum RCFolderError: Error, Equatable, Sendable {
         switch self {
         case .notFound(let path): return "\(Paths.tilde(path)) 폴더를 찾지 못했습니다."
         case .notRepository(let path):
-            return "\(Paths.tilde(path))은(는) git 저장소가 아니어서 넣지 않았습니다. Remote Control 세션마다 worktree를 따로 만들기 때문에 git 저장소만 넣을 수 있습니다."
+            return "\(Paths.tilde(path))은(는) git 저장소가 아닙니다. git 저장소만 넣을 수 있습니다."
         }
     }
 }
@@ -60,20 +72,10 @@ public enum GitRepository {
         }
         return false
     }
-
-    /// The git repositories directly under `root` (`~/code`), by name.
-    public static func candidates(in root: URL) -> [URL] {
-        let fm = FileManager.default
-        let names = (try? fm.contentsOfDirectory(atPath: root.path)) ?? []
-        return names.filter { !$0.hasPrefix(".") }
-            .map { root.appendingPathComponent($0) }
-            .filter { fm.fileExists(atPath: $0.appendingPathComponent(".git").path) }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-    }
 }
 
-/// The one RC folder list (docs/decisions/remote-control-servers.md). Written only by the menu bar app; the
-/// command line reads it.
+/// The one RC folder list (docs/decisions/remote-control-servers.md): only folders the person added, empty at first.
+/// Written only by the menu bar app; the command line reads it.
 public final class RCFolderStore: @unchecked Sendable {
     public let file: URL
     private let lock = NSLock()
@@ -86,22 +88,48 @@ public final class RCFolderStore: @unchecked Sendable {
         return read()
     }
 
+    /// The folders that are on: the ones with a server.
+    public func active() -> [RCFolder] { all().filter(\.isOn) }
+
     public func contains(_ path: String) -> Bool { all().contains { $0.path == path } }
 
-    /// Adds a folder after checking it is a git repository. Adding one already on the list changes nothing.
+    /// Adds a folder, on, after checking it is a git repository. A folder already on the list is turned on without
+    /// the check; its server's state then says what is wrong with it.
     @discardableResult
     public func add(_ folder: URL, now: Date = Date(), home: URL = Home.url) throws(RCFolderError) -> RCFolder {
         let path = Paths.canonical(folder)
+        if let listed = turnOn(path) { return listed }
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue else { throw .notFound(path) }
         guard GitRepository.isRepository(URL(fileURLWithPath: path), home: home) else { throw .notRepository(path) }
         lock.lock(); defer { lock.unlock() }
         var folders = read()
-        if let existing = folders.first(where: { $0.path == path }) { return existing }
+        if let index = folders.firstIndex(where: { $0.path == path }) {
+            if !folders[index].isOn { folders[index].isOn = true; write(folders) }
+            return folders[index]
+        }
         let added = RCFolder(path: path, addedAt: now.timeIntervalSince1970 * 1000)
         folders.append(added)
         write(folders)
         return added
+    }
+
+    /// Turns a listed folder on; nil when it is not listed.
+    private func turnOn(_ path: String) -> RCFolder? {
+        lock.lock(); defer { lock.unlock() }
+        var folders = read()
+        guard let index = folders.firstIndex(where: { $0.path == path }) else { return nil }
+        if !folders[index].isOn { folders[index].isOn = true; write(folders) }
+        return folders[index]
+    }
+
+    /// Turns a listed folder off; it stays on the list.
+    public func turnOff(_ path: String) {
+        lock.lock(); defer { lock.unlock() }
+        var folders = read()
+        guard let index = folders.firstIndex(where: { $0.path == path }), folders[index].isOn else { return }
+        folders[index].isOn = false
+        write(folders)
     }
 
     public func remove(_ path: String) {
@@ -119,25 +147,21 @@ public final class RCFolderStore: @unchecked Sendable {
     }
 }
 
-/// Finds the folder a command names: a path (`~/x`, `/x`, `./x`), else a name under `~/code`, else a folder
-/// relative to where the command runs.
+/// Finds the folder a command names: a path (`~/x`, `/x`, or relative to where the command runs). No folder is
+/// looked for under a fixed root.
 public enum RCFolderQuery {
-    public static func resolve(_ query: String, codeRoot: URL, workingDirectory: URL, home: URL = Home.url) -> URL {
+    public static func resolve(_ query: String, workingDirectory: URL, home: URL = Home.url) -> URL {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if trimmed == "~" { return home }
         if trimmed.hasPrefix("~/") { return home.appendingPathComponent(String(trimmed.dropFirst(2))) }
         if trimmed.hasPrefix("/") { return URL(fileURLWithPath: trimmed) }
-        if !trimmed.hasPrefix("."), !trimmed.contains("/") {
-            let underCode = codeRoot.appendingPathComponent(trimmed)
-            if FileManager.default.fileExists(atPath: underCode.path) { return underCode }
-        }
         return workingDirectory.appendingPathComponent(trimmed)
     }
 
-    /// A folder on the list a command names by name or path, for `rota rc off`.
-    public static func onList(_ query: String, _ folders: [RCFolder], codeRoot: URL, workingDirectory: URL, home: URL = Home.url) -> RCFolder? {
+    /// A folder on the list a command names by path, or by name when one listed folder has it.
+    public static func onList(_ query: String, _ folders: [RCFolder], workingDirectory: URL, home: URL = Home.url) -> RCFolder? {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        let path = Paths.canonical(resolve(trimmed, codeRoot: codeRoot, workingDirectory: workingDirectory, home: home))
+        let path = Paths.canonical(resolve(trimmed, workingDirectory: workingDirectory, home: home))
         if let match = folders.first(where: { $0.path == path }) { return match }
         let byName = folders.filter { $0.name == trimmed }
         return byName.count == 1 ? byName[0] : nil
