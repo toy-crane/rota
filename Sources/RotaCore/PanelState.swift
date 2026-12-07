@@ -155,28 +155,10 @@ public enum Alerts {
                      buttons: ["전환", "취소"])
     }
 
-    public static func switchFailed(to name: String, message: String, putBack: String?) -> AlertContent {
-        AlertContent(title: "\(name) 계정으로 전환하지 못했습니다", message: message,
-                     buttons: putBack.map { ["\($0) 계정으로 되돌리기", "확인"] } ?? ["확인"])
-    }
-
-    public static func syncSkipped(to name: String, reason: String) -> AlertContent {
-        AlertContent(title: "\(name) 계정으로 전환했습니다",
-                     message: "세션 목록을 맞추지 못했습니다. \(reason).",
-                     buttons: ["확인"])
-    }
-
-    /// After a switch whose target has no saved CLI sign-in. `cli` names the CLI's account, nil when signed out.
-    public static func cliNotFollowing(to name: String, cli: String?) -> AlertContent {
-        let state = cli.map { "CLI는 \($0) 계정에 그대로 있습니다." } ?? "CLI는 로그아웃된 그대로입니다."
-        return AlertContent(title: "\(name) 계정으로 전환했습니다",
-                            message: "\(state) 이 계정의 CLI 로그인은 설정의 계정 탭에서 받을 수 있습니다.",
-                            buttons: ["확인"])
-    }
-
-    public static func cliFailed(to name: String, message: String) -> AlertContent {
-        AlertContent(title: "\(name) 계정으로 전환했습니다",
-                     message: "CLI는 이전 계정에 그대로 있습니다. \(message)", buttons: ["확인"])
+    /// A switch a person started failed: the one fact rota confirmed, and "되돌리기" when Claude's sign-in changed.
+    public static func switchFailed(to name: String, fact: String?, canPutBack: Bool) -> AlertContent {
+        AlertContent(title: "\(name) 계정으로 전환하지 못했습니다", message: fact ?? "",
+                     buttons: canPutBack ? ["되돌리기", "확인"] : ["확인"])
     }
 
     public static func confirmRemove(_ name: String) -> AlertContent {

@@ -23,9 +23,25 @@ public enum SwitchStep: Sendable, Equatable {
     case quitting, syncing, signingIn, opening, confirming
 }
 
+/// What a failed switch is known to have run into, said as a fact for a notice or an alert.
+public enum SwitchFailure: Equatable, Sendable {
+    case claudeDidNotQuit, claudeDidNotReopen, openedOtherAccount, accountNotConfirmed
+
+    public var fact: String {
+        switch self {
+        case .claudeDidNotQuit: "Claude 데스크톱을 종료하지 못했습니다."
+        case .claudeDidNotReopen: "Claude 데스크톱이 다시 열리지 않았습니다."
+        case .openedOtherAccount: "Claude가 다른 계정으로 열렸습니다."
+        case .accountNotConfirmed: "Claude가 계정을 확인하지 않았습니다."
+        }
+    }
+}
+
 public struct SwitchResult: Sendable {
     /// nil when Claude confirmed the target account.
     public var error: RotaError?
+    /// The known cause of `error`; nil when rota cannot name it in one fact.
+    public var failure: SwitchFailure?
     public var sync: SyncReport?
     /// The account that was signed in before; offered as "Put back" after a failure.
     public var previous: Identity?
@@ -103,6 +119,7 @@ public final class Switcher: @unchecked Sendable {
         progress(.quitting)
         guard await quitClaude() else {
             result.error = RotaError("Claude가 닫히지 않아 아무것도 바꾸지 않았습니다. Claude에 떠 있는 대화상자를 닫고 다시 시도해 주세요.")
+            result.failure = .claudeDidNotQuit
             return result
         }
 
@@ -140,6 +157,7 @@ public final class Switcher: @unchecked Sendable {
         progress(.opening)
         do { try await app.open() } catch {
             result.error = RotaError("로그인은 바꿨지만 Claude가 다시 열리지 않았습니다. 응용 프로그램 폴더에서 Claude를 열어 주세요.")
+            result.failure = .claudeDidNotReopen
             return result
         }
         guard let target else { return result }
@@ -150,12 +168,14 @@ public final class Switcher: @unchecked Sendable {
             if let loaded = ClaudeLog.identity(in: claude.log, after: offset) {
                 if loaded.account != target {
                     result.error = RotaError("Claude가 다른 계정으로 열렸습니다. 저장된 로그인이 만료됐을 수 있습니다. 설정 창에서 이 계정을 다시 추가해 주세요.")
+                    result.failure = .openedOtherAccount
                 }
                 return result
             }
             try? await Task.sleep(for: timing.poll)
         }
         result.error = RotaError("Claude가 계정을 확인하지 않았습니다. 로그인 화면이 보이면 저장된 로그인이 만료된 것입니다.")
+        result.failure = .accountNotConfirmed
         return result
     }
 

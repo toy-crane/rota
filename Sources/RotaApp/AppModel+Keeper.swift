@@ -183,6 +183,11 @@ extension AppModel {
             result = decide(working: max(switcher.workingSessions(), RecentActivity.conversations(projects: claude.projects)))
         }
         decision = result
+        let noTarget = Notices.noTargetEpisode(result, notified: noTargetNotified)
+        noTargetNotified = noTarget.notified
+        if noTarget.send {
+            notifier.post(Notices.noTarget(allAtLimit: Notices.allAtLimit(accounts: accounts, current: current?.account, usage: readings)))
+        }
         switch result {
         case .waiting(_, _, let since, _):
             if state.waitingSince == nil { keeperState = keeper.store.update { $0.waitingSince = since } }
@@ -195,8 +200,8 @@ extension AppModel {
         }
     }
 
-    /// No alert waits for a click: a failure rests 30 minutes and returns the account to put back on its own; the
-    /// failure stays in the panel and `rota status` for whoever looks later.
+    /// No alert waits for a click: a notification tells what happened, a failure rests 30 minutes and returns the
+    /// account to put back on its own, and `rota status` keeps the details for whoever looks later.
     func finishAutomaticSwitch(from: String, to: String, reason: LimitReason, result: SwitchResult, carried: Int) -> String? {
         let failure: String?
         switch (result.error, result.cli) {
@@ -210,8 +215,11 @@ extension AppModel {
             keeperState = keeper.store.update {
                 $0.lastSwitch = AutoSwitchEvent(at: now, from: from, to: to, reason: reason, carried: carried)
             }
+            notifier.post(Notices.autoSwitched(from: name(from), to: name(to)))
             return nil
         }
+        // A CLI that did not follow has no single fact to give; the title says enough.
+        notifier.post(Notices.autoSwitchFailed(result.error == nil ? nil : result.failure))
         // Claude Desktop is on the target only when its sign-in changed; then it goes back to where the CLI still is.
         let putBack = result.signInChanged && store.load(from) != nil && !BatonApp.isRunning
         keeperState = keeper.store.update {
