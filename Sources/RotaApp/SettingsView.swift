@@ -15,8 +15,6 @@ struct SettingsState {
     var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "개발 빌드"
     var canCheckForUpdates = false
     var keeper = KeeperPanel.empty
-    /// The account the automatic switch would pick next, by name.
-    var nextName: String?
 }
 
 struct SettingsActions {
@@ -37,7 +35,8 @@ struct SettingsActions {
     var removeFolder: (String) -> Void = { _ in }
 }
 
-/// The settings window ("rota 설정"): the General, Accounts and Remote Control tabs of the approved "설정 창".
+/// The settings window ("rota 설정"): the General, Accounts and Remote Control tabs (docs/specs/rota-ui-cleanup/prototype.html).
+/// Every tab has the same fixed size, so switching tabs never resizes the window and long lists scroll inside it.
 struct SettingsView: View {
     let state: SettingsState
     var actions = SettingsActions()
@@ -55,8 +54,23 @@ struct SettingsView: View {
                 RemoteControlTab(state: state, actions: actions)
             }
         }
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: SettingsMetrics.width, height: SettingsMetrics.height)
+    }
+}
+
+/// The content size; with the 52-point title bar that holds the tabs, the window is 480×520 on every tab.
+enum SettingsMetrics {
+    static let width: CGFloat = 480
+    static let height: CGFloat = 468
+}
+
+/// A rounded list box, as the Accounts table and the Remote Control folder list draw it.
+private struct ListBox: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 8).fill(.background.secondary))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator, lineWidth: 0.5))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -73,7 +87,7 @@ private struct GeneralTab: View {
             .pickerStyle(.radioGroup)
             LabeledContent("명령줄 도구") {
                 if state.commandLineInstalled {
-                    Text("설치됨 · ~/.local/bin/rota").foregroundStyle(.secondary)
+                    Text("설치됨").foregroundStyle(.secondary)
                 } else {
                     Button("명령줄 도구 설치", action: actions.installCommandLine)
                 }
@@ -96,7 +110,6 @@ private struct AccountsTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("계정 \(state.rows.count)개").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
             VStack(spacing: 0) {
                 HStack {
                     Text("계정").frame(maxWidth: .infinity, alignment: .leading)
@@ -106,23 +119,23 @@ private struct AccountsTab: View {
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 Divider()
-                if state.rows.isEmpty {
-                    Text("저장된 계정이 없습니다.").font(.system(size: 12)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(state.rows) { row in
+                            AccountLine(row: row, selected: selection == row.id, busy: state.busy || state.cliSignIn?.stage.isActive == true,
+                                        receive: { actions.receiveCLISignIn(row.id) })
+                                .contentShape(Rectangle())
+                                .onTapGesture { selection = selection == row.id ? nil : row.id }
+                            if row.id != state.rows.last?.id { Divider().padding(.leading, 10) }
+                        }
+                    }
                 }
-                ForEach(state.rows) { row in
-                    AccountLine(row: row, selected: selection == row.id, busy: state.busy || state.cliSignIn?.stage.isActive == true,
-                                receive: { actions.receiveCLISignIn(row.id) })
-                        .contentShape(Rectangle())
-                        .onTapGesture { selection = selection == row.id ? nil : row.id }
-                    if row.id != state.rows.last?.id { Divider().padding(.leading, 10) }
-                }
+                .frame(maxHeight: .infinity, alignment: .top)
             }
-            .background(RoundedRectangle(cornerRadius: 8).fill(.background.secondary))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator, lineWidth: 0.5))
+            .modifier(ListBox())
 
             HStack(spacing: 8) {
-                Button("+ 계정 추가", action: actions.addAccount).disabled(state.busy || state.cliSignIn?.stage.isActive == true)
+                Button("계정 추가…", action: actions.addAccount).disabled(state.busy || state.cliSignIn?.stage.isActive == true)
                 Button("빼기") {
                     if let selection { actions.remove(selection) }
                 }
@@ -204,7 +217,7 @@ private struct CLISignInBox: View {
                     Text(status.email.map { "브라우저에서 \($0) 계정으로 허용해 주세요." } ?? "브라우저에서 이 계정으로 허용해 주세요.")
                 }
                 if let url {
-                    Text("브라우저가 rota로 돌아오지 않으면 아래 주소에서 로그인하고 받은 코드를 넣어 주세요.")
+                    Text("브라우저가 돌아오지 않으면 받은 코드를 넣어 주세요.")
                         .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Link("로그인 주소 열기", destination: url).font(.system(size: 12))
@@ -252,59 +265,73 @@ private struct CLISignInBox: View {
     }
 }
 
-/// The automatic switch and the RC folder list: the folders the person added, with "폴더 추가…" and "빼기" as in the
-/// Accounts tab.
+/// The automatic switch and the Remote Control folders the person added, with "폴더 추가…" and "빼기" as in the
+/// Accounts tab. The list scrolls inside the window once it no longer fits; the buttons stay in view.
 private struct RemoteControlTab: View {
     let state: SettingsState
     let actions: SettingsActions
     @State private var selection: String?
 
     var body: some View {
-        Form {
-            Section {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("자동 전환")
+                Spacer()
                 Toggle("자동 전환", isOn: Binding(get: { state.keeper.autoSwitch }, set: actions.setAutoSwitch))
-                if state.keeper.autoSwitch {
-                    LabeledContent("다음 순번") { Text(state.nextName ?? "없음").foregroundStyle(.secondary) }
-                }
-                Text(AutoSwitchCopy.description)
-                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } header: { Text("자동 전환") }
+                    .toggleStyle(.switch).labelsHidden()
+            }
+            .padding(.horizontal, 12).frame(minHeight: 38)
+            .modifier(ListBox())
 
-            Section {
-                if state.keeper.folders.isEmpty {
-                    Text("폴더가 없습니다.").foregroundStyle(.secondary)
+            Text("Remote Control 폴더").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 4).padding(.top, 4)
+            if !state.keeper.folders.isEmpty {
+                ViewThatFits(in: .vertical) {
+                    folderList
+                    ScrollView { folderList }
                 }
-                ForEach(state.keeper.folders) { row in
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(row.name)
-                            Text(row.state.map { status in row.hint.map { "\(status) · \($0)" } ?? status } ?? "꺼짐")
-                                .font(.system(size: 11, weight: row.needsPerson ? .semibold : .regular))
-                                .foregroundStyle(row.needsPerson ? AnyShapeStyle(attentionYellow) : AnyShapeStyle(.secondary))
-                        }
-                        Spacer()
-                        Toggle(row.name, isOn: Binding(get: { row.isOn }, set: { actions.setFolder(row.path, $0) }))
-                            .toggleStyle(.switch).labelsHidden()
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture { selection = selection == row.id ? nil : row.id }
-                    .listRowBackground(selection == row.id ? Color.accentColor.opacity(0.18) : nil)
+                .modifier(ListBox())
+            }
+            HStack(spacing: 8) {
+                Button("폴더 추가…", action: actions.chooseFolder)
+                Button("빼기") {
+                    if let selection { actions.removeFolder(selection) }
                 }
-                HStack(spacing: 8) {
-                    Button("폴더 추가…", action: actions.chooseFolder)
-                    Button("빼기") {
-                        if let selection { actions.removeFolder(selection) }
-                    }
-                    .disabled(selection == nil)
-                    Spacer()
-                }
-                Text("켜 둔 폴더마다 Remote Control 서버를 계속 띄워 둡니다.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } header: { Text("RC 폴더") }
+                .disabled(selection == nil)
+                Spacer()
+            }
+            Spacer(minLength: 0)
         }
-        .formStyle(.grouped)
+        .padding(20)
         .onChange(of: state.keeper.folders) { _, folders in
             if let selection, !folders.contains(where: { $0.id == selection }) { self.selection = nil }
+        }
+    }
+
+    private var folderList: some View {
+        VStack(spacing: 0) {
+            ForEach(state.keeper.folders) { row in
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(row.name)
+                            .foregroundStyle(row.isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                            .lineLimit(1).truncationMode(.middle)
+                        if let status = row.state {
+                            Text(status)
+                                .font(.system(size: 11, weight: row.needsPerson ? .semibold : .regular))
+                                .foregroundStyle(row.needsPerson ? AnyShapeStyle(attentionYellow) : AnyShapeStyle(.secondary))
+                                .help(row.hint ?? "")
+                        }
+                    }
+                    Spacer()
+                    Toggle(row.name, isOn: Binding(get: { row.isOn }, set: { actions.setFolder(row.path, $0) }))
+                        .toggleStyle(.switch).labelsHidden()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .contentShape(Rectangle())
+                .onTapGesture { selection = selection == row.id ? nil : row.id }
+                .background(selection == row.id ? Color.accentColor.opacity(0.18) : .clear)
+                if row.id != state.keeper.folders.last?.id { Divider().padding(.leading, 12) }
+            }
         }
     }
 }

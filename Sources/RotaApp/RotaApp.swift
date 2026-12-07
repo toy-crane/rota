@@ -28,8 +28,7 @@ struct RotaApp: App {
             SettingsView(state: SettingsState(rows: model.settingsRows, busy: model.phase != .idle, cliSignIn: model.cliSignIn,
                                               batonAccounts: model.batonAccounts, launchAtLogin: model.launchAtLogin,
                                               menuBarContent: model.menuBarContent, commandLineInstalled: model.commandLineInstalled,
-                                              canCheckForUpdates: model.canCheckForUpdates, keeper: model.keeperPanel,
-                                              nextName: model.keeperPanel.next.map { displayNames(model.accounts)[$0] ?? $0 }),
+                                              canCheckForUpdates: model.canCheckForUpdates, keeper: model.keeperPanel),
                          actions: SettingsActions(
                             addAccount: model.addAccount, remove: model.requestRemove, receiveCLISignIn: model.receiveCLISignIn,
                             submitCode: model.submitCLICode, cancelCLISignIn: model.cancelCLISignIn,
@@ -55,7 +54,7 @@ private struct MenuBarLabelView: View {
     let openTab: (SettingsTab) -> Void
     @Environment(\.openWindow) private var openWindow
 
-    /// A folder waits for a person, an automatic switch failed, or no account is next in line.
+    /// A Remote Control folder that is on waits for a person.
     private var problem: Bool { model.keeperPanel.problem }
 
     var body: some View {

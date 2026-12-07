@@ -69,8 +69,6 @@ public struct AccountRow: Equatable, Sendable, Identifiable {
     public var limitResets: LimitResetSummary?
     /// The Claude Code CLI is signed in to this account while Claude Desktop is on another.
     public var isCLI = false
-    /// The automatic switch would pick this account next: the "다음" badge.
-    public var isNext = false
     /// Why usage is unavailable, shown on hover.
     public var failureReason: String?
 
@@ -101,7 +99,7 @@ public struct PanelState: Equatable, Sendable {
     public let busy: Bool
 
     public static func make(accounts: [SavedAccount], current: Identity?, usage: [String: UsageEntry],
-                            phase: Phase, now: Date, cli: CLIState? = nil, next: String? = nil) -> PanelState {
+                            phase: Phase, now: Date, cli: CLIState? = nil) -> PanelState {
         let names = displayNames(accounts)
         var target: String?
         let busy: Bool
@@ -134,7 +132,6 @@ public struct PanelState: Equatable, Sendable {
                 limitResets: remaining == 0 ? nil : LimitResetSummary(
                     remaining: remaining, until: resets.compactMap(\.expiresAt).min().map { UsageText.day($0) }),
                 isCLI: !isCurrent && cli?.identity == account.identity,
-                isNext: !isCurrent && account.accountId == next,
                 failureReason: entry?.failure?.reason)
         }
         return PanelState(rows: rows, busy: busy)
@@ -158,28 +155,10 @@ public enum Alerts {
                      buttons: ["전환", "취소"])
     }
 
-    public static func switchFailed(to name: String, message: String, putBack: String?) -> AlertContent {
-        AlertContent(title: "\(name) 계정으로 전환하지 못했습니다", message: message,
-                     buttons: putBack.map { ["\($0) 계정으로 되돌리기", "확인"] } ?? ["확인"])
-    }
-
-    public static func syncSkipped(to name: String, reason: String) -> AlertContent {
-        AlertContent(title: "\(name) 계정으로 전환했습니다",
-                     message: "세션 목록을 맞추지 못했습니다. \(reason).",
-                     buttons: ["확인"])
-    }
-
-    /// After a switch whose target has no saved CLI sign-in. `cli` names the CLI's account, nil when signed out.
-    public static func cliNotFollowing(to name: String, cli: String?) -> AlertContent {
-        let state = cli.map { "CLI는 \($0) 계정에 그대로 있습니다." } ?? "CLI는 로그아웃된 그대로입니다."
-        return AlertContent(title: "\(name) 계정으로 전환했습니다",
-                            message: "\(state) 이 계정의 CLI 로그인은 설정의 계정 탭에서 받을 수 있습니다.",
-                            buttons: ["확인"])
-    }
-
-    public static func cliFailed(to name: String, message: String) -> AlertContent {
-        AlertContent(title: "\(name) 계정으로 전환했습니다",
-                     message: "CLI는 이전 계정에 그대로 있습니다. \(message)", buttons: ["확인"])
+    /// A switch a person started failed: the one fact rota confirmed, and "되돌리기" when Claude's sign-in changed.
+    public static func switchFailed(to name: String, fact: String?, canPutBack: Bool) -> AlertContent {
+        AlertContent(title: "\(name) 계정으로 전환하지 못했습니다", message: fact ?? "",
+                     buttons: canPutBack ? ["되돌리기", "확인"] : ["확인"])
     }
 
     public static func confirmRemove(_ name: String) -> AlertContent {
@@ -190,7 +169,7 @@ public enum Alerts {
 
     public static let addAccountReady = AlertContent(
         title: "Claude 데스크톱에서 로그인해 주세요",
-        message: "추가할 계정으로 로그인하면 이어서 브라우저에서 CLI 로그인을 받습니다.",
+        message: "추가할 계정으로 로그인해 주세요.",
         buttons: ["확인"])
 
     public static let batonRunning = AlertContent(

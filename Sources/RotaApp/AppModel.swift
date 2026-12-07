@@ -15,6 +15,8 @@ final class AppModel {
     let usageCache: UsageCache
     let cli: CLIAccounts
     let updater = AppUpdater()
+    /// Switch news and things a person has to do, as macOS notifications.
+    let notifier = Notifier()
     /// rota-keeper: the RC folder list and its servers, conversations reopened after a switch, the automatic switch.
     let keeper: Keeper
     let rules = AutoSwitchRules()
@@ -55,6 +57,8 @@ final class AppModel {
     var keeperState = KeeperState()
     var servers: [RCServerView] = []
     var decision: AutoSwitchDecision = .off
+    /// "넘어갈 계정이 없습니다" went out for the stretch the automatic switch is in.
+    @ObservationIgnored var noTargetNotified = false
     @ObservationIgnored var keeperTimer: Timer?
     @ObservationIgnored var sleepAssertion: UInt32 = 0
     @ObservationIgnored var pathMonitor: NWPathMonitor?
@@ -62,7 +66,7 @@ final class AppModel {
     @ObservationIgnored var wakeObserver: NSObjectProtocol?
 
     var panel: PanelState {
-        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState, next: keeperPanel.next)
+        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
     }
     var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSaved) }
     /// A switch, an account add, or an update about to quit the app: no new switch may start.
@@ -97,6 +101,13 @@ final class AppModel {
             return UpdateGate.mayRelaunch(phase: phase, alertOpen: alertsOpen > 0) && cliSignIn?.stage.isActive != true
         }
         updater.start()
+        notifier.open = { [weak self] target in
+            switch target {
+            case .panel: Notifier.openPanel()
+            case .accounts: self?.openSettingsWindow()
+            }
+        }
+        notifier.start()
         tick()
         refreshCLI()
         let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
@@ -288,22 +299,17 @@ final class AppModel {
                 return
             case .person: break
             }
-            if let error = result.error {
+            if result.error != nil {
                 let previous = result.previous?.account
-                let putBack = result.signInChanged ? previous.flatMap { $0 != id && store.load($0) != nil ? name($0) : nil } : nil
-                present(Alerts.switchFailed(to: name(id), message: error.message, putBack: putBack)) { choice in
-                    if choice == 0, putBack != nil, let previous, !BatonApp.isRunning, !self.isBusy { self.startSwitch(to: previous) }
+                let canPutBack = result.signInChanged && previous.map { $0 != id && store.load($0) != nil } == true
+                present(Alerts.switchFailed(to: name(id), fact: result.failure?.fact, canPutBack: canPutBack)) { choice in
+                    if choice == 0, canPutBack, let previous, !BatonApp.isRunning, !self.isBusy { self.startSwitch(to: previous) }
                 }
             } else {
-                if let aborted = result.sync?.aborted { present(Alerts.syncSkipped(to: name(id), reason: aborted)) }
+                // A switch the person started tells nothing more unless the CLI needs them (docs/decisions/status-notices.md).
                 switch result.cli {
-                case .notSaved(let state)?:
-                    let cliName = state.identity.map { identity in
-                        accounts.first { $0.identity == identity }.map { name($0.accountId) } ?? "저장하지 않은 계정"
-                    }
-                    present(Alerts.cliNotFollowing(to: name(id), cli: cliName))
-                case .failed(let message)?:
-                    present(Alerts.cliFailed(to: name(id), message: message))
+                case .notSaved?: notifier.post(Notices.cliNotFollowing(to: name(id)))
+                case .failed?: notifier.post(Notices.cliFailed(to: name(id)))
                 default: break
                 }
             }

@@ -117,6 +117,7 @@ struct SwitcherTests {
         let result = await f.switcher.switchTo(b)
 
         #expect(result.error != nil)
+        #expect(result.failure?.fact == "Claude 데스크톱을 종료하지 못했습니다.")
         #expect(f.configAccount == A)
         #expect(!f.hasSession(B, s1))
         #expect(f.fake.opened == 0)
@@ -132,6 +133,7 @@ struct SwitcherTests {
         let failed = await f.switcher.switchTo(b)
 
         #expect(failed.error != nil)
+        #expect(failed.failure?.fact == "Claude가 다른 계정으로 열렸습니다.")
         #expect(failed.previous == Identity(account: A, org: ClaudeFixture.org))
         #expect(failed.signInChanged)
 

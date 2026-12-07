@@ -150,19 +150,24 @@ struct PanelStateTests {
         #expect(SwitchDecision.onSelect(ClaudeFixture.b, current: current, working: 2) == .confirm(working: 2))
     }
 
-    // AC6 and AC16: the confirmation and the failure alert, in Korean, with a way back.
-    @Test func alertsAskBeforeStoppingWorkAndOfferAWayBack() {
+    // AC6 and AC16: the confirmation, in Korean.
+    @Test func switchingAsksBeforeStoppingWork() {
         let confirm = Alerts.confirmSwitch(to: "ODD · toycrane2", working: 2)
         #expect(confirm.title == "ODD · toycrane2 계정으로 전환할까요?")
         #expect(confirm.message.contains("세션 2개") && confirm.buttons == ["전환", "취소"])
+    }
 
-        let failed = Alerts.switchFailed(to: "ODD · toycrane3", message: "m", putBack: "ODD · toycrane1")
-        #expect(failed.buttons == ["ODD · toycrane1 계정으로 되돌리기", "확인"])
-        #expect(Alerts.switchFailed(to: "X", message: "m", putBack: nil).buttons == ["확인"])
+    // rota-ui-cleanup 16: the add-account alert only says what to do.
+    @Test func addingAnAccountAsksOnlyToSignIn() {
+        #expect(Alerts.addAccountReady.message == "추가할 계정으로 로그인해 주세요.")
+    }
 
-        let cli = Alerts.cliNotFollowing(to: "ODD · toycrane4", cli: "ODD · toycrane1")
-        #expect(cli.message.hasPrefix("CLI는 ODD · toycrane1 계정에 그대로 있습니다."))
-        #expect(Alerts.cliNotFollowing(to: "X", cli: nil).message.hasPrefix("CLI는 로그아웃된 그대로입니다."))
+    // rota-ui-cleanup: a failed switch a person started says one fact and offers "되돌리기".
+    @Test func aFailedSwitchAlertSaysOneFactAndOffersToPutBack() {
+        let failed = Alerts.switchFailed(to: "ODD · toycrane2", fact: "Claude가 다른 계정으로 열렸습니다.", canPutBack: true)
+        #expect(failed == AlertContent(title: "ODD · toycrane2 계정으로 전환하지 못했습니다", message: "Claude가 다른 계정으로 열렸습니다.",
+                                       buttons: ["되돌리기", "확인"]))
+        #expect(Alerts.switchFailed(to: "X", fact: nil, canPutBack: false) == AlertContent(title: "X 계정으로 전환하지 못했습니다", message: "", buttons: ["확인"]))
     }
 
     // AC15: removing asks first and says only rota's copies go.
@@ -175,9 +180,8 @@ struct PanelStateTests {
     // AC16: every alert the app can show is in Korean.
     @Test func alertsAreKorean() {
         let all: [AlertContent] = [
-            Alerts.confirmSwitch(to: "A", working: 1), Alerts.switchFailed(to: "A", message: "오류", putBack: "B"),
-            Alerts.syncSkipped(to: "A", reason: "r"), Alerts.cliNotFollowing(to: "A", cli: nil),
-            Alerts.cliFailed(to: "A", message: ""), Alerts.confirmRemove("A"), Alerts.addAccountReady,
+            Alerts.confirmSwitch(to: "A", working: 1), Alerts.switchFailed(to: "A", fact: "오류", canPutBack: true),
+            Alerts.confirmRemove("A"), Alerts.addAccountReady,
             Alerts.batonRunning, Alerts.offerBatonImport(count: 5), Alerts.batonImported(BatonImportReport(desktop: 1, cli: 1, found: 1)),
             Alerts.batonImported(BatonImportReport()), Alerts.commandLineInstalled(onPath: true),
             Alerts.commandLineInstalled(onPath: false), Alerts.commandLineInstalled(onPath: nil), Alerts.commandLineFailed("오류"),
