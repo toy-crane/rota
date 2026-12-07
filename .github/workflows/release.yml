@@ -5,7 +5,7 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/auto-release-setup-fedd0c]
   workflow_dispatch:
 
 concurrency:
@@ -92,3 +92,34 @@ jobs:
             "build/rota-$VERSION.zip" "build/rota-$VERSION.dmg" build/appcast.xml \
             --title "rota $VERSION" --notes-file "release-notes/$VERSION.md" \
             --target "$GITHUB_SHA" --latest
+
+  runner-smoke:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo xcode-select -s /Applications/Xcode_27.2.app && xcodebuild -version && swift --version
+      - name: Make a throwaway signing p12
+        run: |
+          cd "$RUNNER_TEMP"
+          openssl req -x509 -newkey rsa:2048 -keyout k.pem -out c.pem -days 1 -nodes -subj "/CN=rota smoke" -addext "extendedKeyUsage=codeSigning"
+          openssl pkcs12 -export -legacy -inkey k.pem -in c.pem -out t.p12 -passout pass:smoke 2>/dev/null || openssl pkcs12 -export -inkey k.pem -in c.pem -out t.p12 -passout pass:smoke
+          echo "P12_BASE64=$(base64 -i t.p12 | tr -d '\n')" >> "$GITHUB_ENV"
+      - name: Import it the way the release job does
+        env:
+          P12_PASSWORD: smoke
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          printf '%s' "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/developer-id.p12"
+
+      - run: security find-identity -p codesigning | grep "rota smoke"
+      - run: scripts/build-app.sh
+      - run: plutil -p build/rota.app/Contents/Info.plist | grep -E "ShortVersion|SUPublicEDKey"
