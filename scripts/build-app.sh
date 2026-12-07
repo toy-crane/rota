@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 NAME="rota"
 EXECUTABLE="RotaApp"
 BUNDLE_ID="com.toycrane.rota"
-VERSION="0.1.2"
+VERSION="0.1.1"
 APP="build/$NAME.app"
 FEED_URL="${FEED_URL:-https://github.com/toy-crane/rota/releases/latest/download/appcast.xml}"
 # Public half of rota's update signing key (the private half is in the release Mac's login Keychain).
