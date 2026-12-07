@@ -10,7 +10,7 @@ struct RemoteSessionsTests {
     let worktree = "/Users/someone/code/dearly/.claude/worktrees/bridge-cse_018VgFUsYyoZ3YBr36qPc7vF"
 
     init() throws {
-        registry = FileManager.default.temporaryDirectory.appendingPathComponent("baton-registry-\(UUID().uuidString)")
+        registry = FileManager.default.temporaryDirectory.appendingPathComponent("rota-registry-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: registry, withIntermediateDirectories: true)
     }
 

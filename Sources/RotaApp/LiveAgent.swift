@@ -134,7 +134,7 @@ enum CommandLineTool {
     }
 }
 
-/// Claude Desktop Baton, which rota replaces and must not run beside (docs/decisions/product-scope.md).
+/// Claude Desktop Baton, which must not run beside rota while a Mac moves over: both would overwrite the same sign-ins.
 enum BatonApp {
     static var isRunning: Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: BatonPaths.bundleId).filter { !$0.isTerminated }.isEmpty

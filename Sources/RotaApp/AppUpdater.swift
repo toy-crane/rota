@@ -3,7 +3,7 @@ import RotaCore
 import Observation
 import Sparkle
 
-/// Finds and installs updates of this app with Sparkle, as Claude Desktop Baton does.
+/// Finds and installs updates of this app with Sparkle.
 /// Background checks never open a window: they set the update notice, and the update window
 /// opens only from the panel's update line or the General tab's "업데이트 확인".
 @MainActor @Observable

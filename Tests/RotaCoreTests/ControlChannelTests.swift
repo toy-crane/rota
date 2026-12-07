@@ -6,7 +6,7 @@ import Testing
 struct ControlChannelTests {
     /// Socket paths are limited to 104 bytes, so tests use short ones in /tmp.
     private func socketPath() -> URL {
-        URL(fileURLWithPath: "/tmp/baton-\(UUID().uuidString.prefix(8)).sock")
+        URL(fileURLWithPath: "/tmp/rota-\(UUID().uuidString.prefix(8)).sock")
     }
 
     private func waitUntil(_ condition: () -> Bool, seconds: Double = 3) async {
