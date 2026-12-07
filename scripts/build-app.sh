@@ -25,6 +25,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN" "$APP/Contents/MacOS/$EXECUTABLE"
 ditto "$(dirname "$BIN")/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+# The agent skill the command line install links into ~/.claude/skills/rota (docs/decisions/agent-cli.md).
+ditto skills/rota "$APP/Contents/Resources/skills/rota"
 ICONSET="build/AppIcon.iconset"
 rm -rf "$ICONSET"
 "$BIN" --iconset "$ICONSET"
