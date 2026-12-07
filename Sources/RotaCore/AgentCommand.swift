@@ -116,7 +116,7 @@ public enum Refusal: String, Codable, Equatable, Sendable {
 /// What the menu bar app checks before it accepts a switch from the command line.
 public enum SwitchGate {
     /// `--force` stands in for the confirmation the panel would show; it never overrides a switch in progress.
-    /// A running Claude Desktop Baton blocks every switch, `--force` included (docs/decisions/product-scope.md).
+    /// A running Claude Desktop Baton blocks every switch, `--force` included.
     public static func refusal(for request: ControlRequest, busy: Bool, current: String?, working: Int, isSaved: Bool,
                                batonRunning: Bool = false) -> Refusal? {
         if busy { return .switching }

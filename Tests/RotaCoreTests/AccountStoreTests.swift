@@ -36,7 +36,7 @@ struct AccountStoreTests {
         }
     }
 
-    // AC10: Baton's Desktop and CLI sign-ins come over; Baton keeps its own copies unchanged.
+    // Baton's Desktop and CLI sign-ins come over; Baton keeps its own copies unchanged.
     @Test func batonAccountsAreImportedWithTheirCLISignInsAndBatonIsLeftAsItWas() throws {
         let f = try Fixture()
         defer { try? FileManager.default.removeItem(at: f.root) }

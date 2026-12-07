@@ -198,7 +198,7 @@ struct AgentCommandTests {
         #expect(gate(ControlRequest(accountId: B, force: true), busy: true) == .switching)
         #expect(gate(ControlRequest(accountId: A, force: true)) == .alreadySignedIn)
         #expect(gate(plain, saved: false) == .unknownAccount)
-        // AC11: a running Claude Desktop Baton blocks every switch, --force included.
+        // A running Claude Desktop Baton blocks every switch, --force included.
         #expect(gate(plain, baton: true) == .batonRunning)
         #expect(gate(ControlRequest(accountId: B, force: true), baton: true) == .batonRunning)
     }

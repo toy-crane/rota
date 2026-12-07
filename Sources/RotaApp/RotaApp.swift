@@ -3,7 +3,7 @@ import SwiftUI
 
 struct RotaApp: App {
     /// One model for the app's life, owned here rather than by `@State`: read in `init`, a `@State`
-    /// value is not the instance SwiftUI later hands to `body` (a lesson from Claude Desktop Baton).
+    /// value is not the instance SwiftUI later hands to `body`.
     private static let shared = AppModel()
     private var model: AppModel { Self.shared }
     @AppStorage("settingsTab") private var settingsTab = SettingsTab.accounts

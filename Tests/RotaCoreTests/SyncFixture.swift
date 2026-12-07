@@ -14,7 +14,7 @@ final class SyncFixture {
     let now = Date(timeIntervalSince1970: 1_793_000_000)
 
     init(folders: [String] = [SyncFixture.folderA, SyncFixture.folderB]) throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("baton-sync-\(UUID().uuidString)")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("rota-sync-\(UUID().uuidString)")
         let sessions = root.appendingPathComponent("claude-code-sessions")
         let work = root.appendingPathComponent("work")
         locations = SyncLocations(sessionsRoot: sessions,

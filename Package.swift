@@ -8,7 +8,7 @@ let package = Package(
         .executable(name: "RotaApp", targets: ["RotaApp"])
     ],
     dependencies: [
-        // App updates, as in Claude Desktop Baton. Pinned; scripts/build-app.sh embeds and signs the framework.
+        // App updates. Pinned; scripts/build-app.sh embeds and signs the framework.
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")
     ],
     targets: [
