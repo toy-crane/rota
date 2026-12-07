@@ -4,7 +4,7 @@ rota는 macOS 메뉴 막대 앱이다. 한 사람의 Claude 계정 여러 개를
 
 ## 먼저 읽을 것
 
-- 용어는 [GLOSSARY.md](GLOSSARY.md), 정해 둔 결정은 [docs/decisions/README.md](docs/decisions/README.md), 만들 것은 [docs/specs/](docs/specs/)에 있다.
+- 제품이 무엇인지는 [PRODUCT.md](PRODUCT.md), 용어는 [GLOSSARY.md](GLOSSARY.md), 정해 둔 결정은 [docs/decisions/README.md](docs/decisions/README.md), 만들 것은 [docs/specs/](docs/specs/)에 있다.
 
 ## 커밋 정책
 
