@@ -4,7 +4,7 @@
 
 > **비공식 앱입니다.** rota는 Anthropic과 관계가 없고 Anthropic이 보증하지 않습니다. Claude 데스크톱과 Claude Code가 데이터를 저장하는 방식에 기대며, 그 방식은 문서화돼 있지 않아 업데이트마다 바뀔 수 있습니다.
 
-rota는 [Claude Desktop Baton](https://github.com/toy-crane/claude-desktop-baton)을 대신하는 새 앱입니다. Baton이 하던 일([rota-foundation](docs/specs/rota-foundation/spec.md))에 더해, 사람이 없는 맥을 위한 자동 전환과 Remote Control 서버 지키기([rota-keeper](docs/specs/rota-keeper/spec.md))를 갖췄습니다.
+계정 저장과 전환, 사용량 표시는 [rota-foundation](docs/specs/rota-foundation/spec.md)이, 사람이 없는 맥을 위한 자동 전환과 Remote Control 서버 지키기는 [rota-keeper](docs/specs/rota-keeper/spec.md)가 정합니다.
 
 ## 하는 일
 
@@ -18,7 +18,6 @@ rota는 [Claude Desktop Baton](https://github.com/toy-crane/claude-desktop-baton
 - **메뉴 막대**: 흑백 rota 아이콘과 지금 계정의 5H 사용률을 보입니다. 누르면 지금 계정의 5H와 WK 사용률, 초기화까지 남은 시간, 다른 계정의 사용률이 보입니다.
 - **한 번에 전환**: 다른 계정을 누르면 Claude 데스크톱을 닫고 Code 세션 기록을 맞춘 뒤 그 계정으로 다시 엽니다. 그 계정의 CLI 로그인이 저장돼 있으면 Claude Code CLI도 함께 넘어갑니다. 2분 안에 일한 세션이 있으면 먼저 묻고, 실패하면 알림에서 이전 계정으로 되돌릴 수 있습니다.
 - **계정 추가**: 설정 창의 계정 탭에서 "+ 계정 추가"를 누르면 Claude 데스크톱이 이 맥에서만 로그아웃된 채 다시 열립니다. 로그인하면 이어서 브라우저가 그 계정 이메일이 채워진 채 열리고, 허용하면 CLI 로그인까지 저장됩니다. CLI 로그인은 rota가 만든 임시 설정 폴더에서 받으므로 지금 쓰는 CLI 로그인, Remote Control 서버, Robo는 그대로입니다.
-- **Baton과 함께 쓰지 않기**: Baton이 켜져 있으면 rota는 전환하지 않습니다.
 - **자동 전환**(맥마다 켜고, 처음에는 꺼져 있습니다): 지금 계정의 5H나 WK가 100%가 되면 CLI 로그인이 저장된 계정 가운데 한도에 닿지 않고 5H가 가장 낮은 계정으로 스스로 넘어갑니다. 그 계정에 "다음" 배지가 붙습니다. 2분 안에 일한 세션이 있으면 최대 10분 기다리고, 실패하면 클릭 없이 이전 계정으로 되돌린 뒤 30분 쉽니다. 이전 계정의 한도가 풀려도 저절로 돌아가지 않습니다.
 - **Remote Control 서버 지키기**: 목록은 비어 있다가 사용자가 "폴더 추가…"나 `rota rc on <경로>`로 넣은 git 저장소만 담고, 설정 창의 "빼기"나 `rota rc remove <폴더>`로 뺍니다. 켜 둔 폴더마다 `claude remote-control`(세션마다 새 worktree, `auto` 권한 모드)을 띄우고, 1분에 한 번 이상 확인해 멈추면 10초부터 5분까지 늘려 가며 다시 띄웁니다. 서버는 rota를 꺼도 계속 돌고, rota는 다시 켜질 때 자기 서버를 다시 맡습니다. Claude Code가 신뢰나 "Enable Remote Control?"을 물으면 대신 답하지 않고 "확인 필요"로 보이며, 손으로 띄운 서버는 "다른 곳에서 실행 중"으로 두고 건드리지 않습니다. 폴더가 켜져 있는 동안 맥이 한가해도 잠들지 않습니다.
 - **전환 뒤 이어 붙이기**: 전환으로 CLI가 새 계정으로 넘어가면 rota의 서버를 새 계정으로 다시 띄우고, 그 서버가 돌리던 대화를 같은 폴더에서 새 계정의 Remote Control 세션으로 다시 엽니다(제목은 그대로, Claude 데스크톱에서는 열지 않음).

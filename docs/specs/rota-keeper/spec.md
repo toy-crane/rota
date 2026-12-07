@@ -160,7 +160,7 @@
 
 ## Setup before implementation
 
-- 맥 미니에 계정 두 개 이상과 각 CLI 로그인, 자동 전환과 이어 붙이기를 시험하려고: rota(또는 Baton)의 계정 목록에 두 개 이상이 보이고 각 CLI 로그인이 저장돼 있으면 된다.
+- 맥 미니에 계정 두 개 이상과 각 CLI 로그인, 자동 전환과 이어 붙이기를 시험하려고: rota의 계정 목록에 두 개 이상이 보이고 각 CLI 로그인이 저장돼 있으면 된다.
 - 각 계정의 Remote Control 허용, 서버를 그 계정으로 띄우려고: 그 계정으로 터미널에서 로그인한 상태에서 git 폴더의 `claude remote-control`이 `Ready`까지 가면 된다.
 - 폰의 Claude 앱(또는 claude.ai/code)에서 각 계정을 열 수 있게 하기, 계정마다 무엇이 보이는지 확인하려고: 각 계정의 Code 세션 목록을 열 수 있으면 된다.
 - 시험 전에 손으로 띄운 `~/code/nexus`의 `claude rc` 멈추기, 서버가 겹치지 않게 하려고: `pgrep -fl "claude (rc|remote-control)"`가 아무것도 출력하지 않으면 된다.

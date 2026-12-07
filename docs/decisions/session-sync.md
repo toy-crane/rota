@@ -34,4 +34,3 @@ Claude 데스크톱은 로그인한 계정의 세션 폴더를 메모리에 쥐�
 
 ## Evidence worth preserving
 
-- Baton에서 같은 결정을 내릴 때의 측정(2026-11의 세션 수와 크기, 지움 표시, RC 세션 넘기기 실험)은 [Baton의 session-sync 결정](https://github.com/toy-crane/claude-desktop-baton/blob/main/docs/decisions/session-sync.md)에 있다.
