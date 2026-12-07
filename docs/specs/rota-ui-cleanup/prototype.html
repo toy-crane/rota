@@ -286,7 +286,7 @@
 </header>
 
 <main class="sh-stage">
-  <section data-screen="panel" data-title="메뉴 막대 패널" data-states="폴더 신뢰 필요,전환 중,계정 없음,새 버전"></section>
+  <section data-screen="panel" data-title="메뉴 막대 패널" data-states="시작하지 못함,전환 중,계정 없음,새 버전"></section>
   <section data-screen="settings-general" data-title="설정 창 · 일반" data-states="명령줄 도구 없음"></section>
   <section data-screen="settings-accounts" data-title="설정 창 · 계정" data-states="CLI 로그인 중,계정 많음,계정 없음"></section>
   <section data-screen="settings-rc" data-title="설정 창 · Remote Control" data-states="폴더 많음,폴더 없음,자동 전환 끔"></section>
@@ -339,10 +339,10 @@
   const C = { n: 3, name: 'ODD · toycrane3', s: 100, w: 97 };
   const nexus = { name: 'nexus', on: true, state: '실행 중' };
   const arrowly = { name: 'arrowly', on: false };
-  const dearly = { name: 'dearly', on: true, state: '폴더 신뢰 필요', att: true, tip: '터미널에서 이 폴더로 claude를 한 번 열고 신뢰를 허용해 주세요.' };
+  const dearly = { name: 'dearly', on: true, state: '시작하지 못함', att: true, tip: '터미널에서 이 폴더로 claude를 한 번 열고 신뢰를 허용해 주세요.' };
   const P = {
     'Default': { mb: ['42%'], auto: true, cur: { ...A, extra: true }, others: [B, C], folders: [nexus, arrowly] },
-    '폴더 신뢰 필요': { mb: ['42%', { dot: true }], auto: true, cur: { ...A, extra: true }, others: [B, C], folders: [nexus, dearly, arrowly] },
+    '시작하지 못함': { mb: ['42%', { dot: true }], auto: true, cur: { ...A, extra: true }, others: [B, C], folders: [nexus, dearly, arrowly] },
     '전환 중': { mb: ['', { spin: true }], auto: true, busy: true, cur: A, others: [{ ...B, target: true }, C], folders: [nexus, arrowly] },
     '계정 없음': { mb: [''], auto: false, cur: null, others: [], folders: [] },
     '새 버전': { mb: ['42%'], auto: true, cur: { ...A, extra: true }, others: [B, C], folders: [nexus, arrowly], update: true },
