@@ -103,7 +103,6 @@ public enum NextInLine {
 public enum AutoSwitchDecision: Equatable, Sendable {
     case off
     case busy
-    case batonRunning
     case paused(until: Date)
     case currentNotSaved
     /// The signed-in account's usage was not read in the last 2 minutes.
@@ -120,7 +119,6 @@ public enum AutoSwitchDecision: Equatable, Sendable {
         switch self {
         case .off: return "자동 전환이 꺼져 있습니다."
         case .busy: return "전환이나 계정 추가가 진행 중입니다."
-        case .batonRunning: return "Claude Desktop Baton이 켜져 있어 전환하지 않습니다."
         case .paused(let until): return "자동 전환이 실패해서 \(UsageText.format(until, "HH:mm", timeZone: timeZone))까지 쉽니다."
         case .currentNotSaved: return "Claude 데스크톱이 rota에 저장된 계정에 로그인해 있지 않습니다."
         case .usageUnknown: return "지금 계정의 사용량을 2분 안에 읽지 못해 기다립니다."
@@ -134,11 +132,11 @@ public enum AutoSwitchDecision: Equatable, Sendable {
     }
 
     /// Whether the wait for quiet sessions starts over. A passing reason not to act (a missed usage reading, a switch
-    /// in progress, Baton) keeps it, so the 10-minute cap cannot be pushed back.
+    /// in progress) keeps it, so the 10-minute cap cannot be pushed back.
     public var endsWait: Bool {
         switch self {
         case .off, .paused, .currentNotSaved, .belowLimit, .noTarget: return true
-        case .busy, .batonRunning, .usageUnknown, .waiting, .switchNow: return false
+        case .busy, .usageUnknown, .waiting, .switchNow: return false
         }
     }
 
@@ -146,7 +144,6 @@ public enum AutoSwitchDecision: Equatable, Sendable {
         switch self {
         case .off: return "off"
         case .busy: return "busy"
-        case .batonRunning: return "batonRunning"
         case .paused: return "paused"
         case .currentNotSaved: return "currentNotSaved"
         case .usageUnknown: return "usageUnknown"
@@ -170,10 +167,9 @@ public struct AutoSwitchRules: Sendable {
     public init() {}
 
     public func decide(state: KeeperState, now: Date, current: String?, accounts: [SavedAccount], usage: [String: UsageReading],
-                       cliSaved: Set<String>, working: Int, busy: Bool, batonRunning: Bool) -> AutoSwitchDecision {
+                       cliSaved: Set<String>, working: Int, busy: Bool) -> AutoSwitchDecision {
         guard state.autoSwitch else { return .off }
         if busy { return .busy }
-        if batonRunning { return .batonRunning }
         if let until = state.pausedUntil, now < until { return .paused(until: until) }
         guard let current, accounts.contains(where: { $0.accountId == current }) else { return .currentNotSaved }
         guard let reading = usage[current], (0...freshness).contains(now.timeIntervalSince(reading.readAt)) else { return .usageUnknown }

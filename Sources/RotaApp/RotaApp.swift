@@ -14,7 +14,7 @@ struct RotaApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            PanelView(state: model.panel, keeper: model.keeperPanel, update: model.updater.notice.version, batonRunning: model.batonRunning,
+            PanelView(state: model.panel, keeper: model.keeperPanel, update: model.updater.notice.version,
                       actions: PanelActions(select: model.select, setAutoSwitch: model.setAutoSwitch,
                                             setFolder: { model.setFolder($0, on: $1) }, chooseFolder: model.chooseFolder,
                                             removeFolder: model.removeFolder, openSettings: model.openSettings, checkForUpdates: model.checkForUpdates, quit: model.quit))
@@ -26,13 +26,13 @@ struct RotaApp: App {
 
         Window("rota 설정", id: SettingsWindow.id) {
             SettingsView(state: SettingsState(rows: model.settingsRows, busy: model.phase != .idle, cliSignIn: model.cliSignIn,
-                                              batonAccounts: model.batonAccounts, launchAtLogin: model.launchAtLogin,
+                                              launchAtLogin: model.launchAtLogin,
                                               menuBarContent: model.menuBarContent, commandLineInstalled: model.commandLineInstalled,
                                               canCheckForUpdates: model.canCheckForUpdates, keeper: model.keeperPanel),
                          actions: SettingsActions(
                             addAccount: model.addAccount, remove: model.requestRemove, receiveCLISignIn: model.receiveCLISignIn,
                             submitCode: model.submitCLICode, cancelCLISignIn: model.cancelCLISignIn,
-                            dismissCLISignIn: model.dismissCLISignIn, importFromBaton: model.importFromBaton,
+                            dismissCLISignIn: model.dismissCLISignIn,
                             setLaunchAtLogin: model.setLaunchAtLogin, setMenuBarContent: model.setMenuBarContent,
                             installCommandLine: model.installCommandLine, checkForUpdates: model.checkForUpdates,
                             setAutoSwitch: model.setAutoSwitch, setFolder: { model.setFolder($0, on: $1) },

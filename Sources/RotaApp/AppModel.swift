@@ -33,8 +33,6 @@ final class AppModel {
     private(set) var cliSaved: Set<String> = []
     private(set) var now = Date()
     private(set) var menuBarContent = MenuBarContent.load()
-    private(set) var batonRunning = false
-    private(set) var batonAccounts = 0
     /// Receiving one account's CLI sign-in, shown in the Accounts tab.
     private(set) var cliSignIn: CLISignInStatus?
     private var addingSince: Date? { didSet { syncSpinner() } }
@@ -124,25 +122,12 @@ final class AppModel {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         startKeeper()
-        DispatchQueue.main.async { self.firstRun() }
-    }
-
-    /// Once: offer Baton's accounts; and whenever Baton runs at launch, ask for it to be quit.
-    private func firstRun() {
-        let key = "didOfferBatonImport"
-        batonAccounts = BatonImport.accounts(.live).count
-        if !UserDefaults.standard.bool(forKey: key), batonAccounts > 0 {
-            UserDefaults.standard.set(true, forKey: key)
-            present(Alerts.offerBatonImport(count: batonAccounts)) { if $0 == 0 { self.importFromBaton() } }
-        }
-        if batonRunning { present(Alerts.batonRunning) }
     }
 
     // MARK: refresh
 
     func tick() {
         now = Date()
-        batonRunning = BatonApp.isRunning
         // A switch or an update about to quit leaves Claude's files alone; an add watches them for the new sign-in.
         guard (phase == .idle && !updater.isInstalling) || phase == .adding else { return }
         current = ClaudeLog.current(claude.log)
@@ -171,7 +156,6 @@ final class AppModel {
     func settingsOpened() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
         commandLineInstalled = CommandLineTool.isInstalled
-        batonAccounts = BatonImport.accounts(.live).count
         refreshCLI()
     }
 
@@ -221,11 +205,6 @@ final class AppModel {
 
     func select(_ id: String) {
         guard !isBusy else { return }
-        if batonRunning {
-            closePanel()
-            show(Alerts.batonRunning)
-            return
-        }
         let decision = SwitchDecision.onSelect(id, current: current, working: switcher.workingSessions())
         guard decision != .none else { return }
         closePanel()
@@ -258,10 +237,8 @@ final class AppModel {
             return
         }
         current = ClaudeLog.current(claude.log)
-        batonRunning = BatonApp.isRunning
         if let refusal = SwitchGate.refusal(for: request, busy: isBusy, current: current?.account,
-                                            working: switcher.workingSessions(), isSaved: store.load(request.accountId) != nil,
-                                            batonRunning: batonRunning) {
+                                            working: switcher.workingSessions(), isSaved: store.load(request.accountId) != nil) {
             reply.send(.refused(refusal))
             return
         }
@@ -308,7 +285,7 @@ final class AppModel {
                 let previous = result.previous?.account
                 let canPutBack = result.signInChanged && previous.map { $0 != id && store.load($0) != nil } == true
                 present(Alerts.switchFailed(to: name(id), fact: result.failure?.fact, canPutBack: canPutBack)) { choice in
-                    if choice == 0, canPutBack, let previous, !BatonApp.isRunning, !self.isBusy { self.startSwitch(to: previous) }
+                    if choice == 0, canPutBack, let previous, !self.isBusy { self.startSwitch(to: previous) }
                 }
             } else {
                 // A switch the person started tells nothing more unless the CLI needs them (docs/decisions/status-notices.md).
@@ -326,7 +303,6 @@ final class AppModel {
     /// Step 1: Claude reopens signed out on this Mac only; the person signs in there.
     func addAccount() {
         guard !isBusy else { return }
-        if batonRunning { show(Alerts.batonRunning); return }
         cliSignIn = nil
         removedSignedIn = nil
         phase = .adding
@@ -409,14 +385,6 @@ final class AppModel {
         cliSaved.remove(id)
         usage[id] = nil
         tick()
-    }
-
-    func importFromBaton() {
-        let report = BatonImport.run(from: .live, batonSecrets: KeychainSecrets(service: KeychainSecrets.batonService),
-                                     into: store, secrets: KeychainSecrets())
-        accounts = store.all()
-        refreshCLI()
-        show(Alerts.batonImported(report))
     }
 
     // MARK: settings

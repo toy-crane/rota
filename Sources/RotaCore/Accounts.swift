@@ -7,7 +7,7 @@ public struct SavedAccount: Codable, Equatable, Sendable, Identifiable {
     public var orgName: String?
     /// Milliseconds since 1970; changes whenever the sign-in is saved again.
     public var savedAt: Double
-    /// When the account was first saved; sets its place in the list. Missing in imported files.
+    /// When the account was first saved; sets its place in the list. Missing in older files, which fall back to `savedAt`.
     public var addedAt: Double?
     public var signIn: SignIn
 

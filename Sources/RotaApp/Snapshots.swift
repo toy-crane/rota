@@ -44,7 +44,7 @@ func renderSnapshots(to folder: URL) {
         ("panel-expanded", AnyView(PanelView(state: panel(expandedUsage), expanded: true))),
         ("panel-switching", AnyView(PanelView(state: panel(usage, phase: .switching(accountId: id(2)))))),
         ("panel-cli-tag", AnyView(PanelView(state: panel(usage, cli: .account(Identity(account: id(2), org: org)))))),
-        ("panel-update-baton", AnyView(PanelView(state: panel(usage), update: "0.2.0", batonRunning: true))),
+        ("panel-update", AnyView(PanelView(state: panel(usage), update: "0.2.0"))),
         ("panel-empty", AnyView(PanelView(state: PanelState.make(accounts: [], current: nil, usage: [:], phase: .idle, now: now)))),
     ]
     // rota-keeper, as docs/specs/rota-ui-cleanup/prototype.html draws it: the present only, no switch news.
@@ -93,8 +93,8 @@ func renderSnapshots(to folder: URL) {
     let waiting = CLISignInStatus(accountId: id(4), accountName: "ODD · toycrane4", email: "toycrane4@example.com",
                                   stage: .waiting(url: URL(string: "https://claude.com/cai/oauth/authorize?code=true&login_hint=toycrane4%40example.com")!))
     let settings: [(String, SettingsTab, SettingsState)] = [
-        ("settings-accounts", .accounts, SettingsState(rows: rows, batonAccounts: 5, version: "0.1.0", canCheckForUpdates: true)),
-        ("settings-accounts-cli-sign-in", .accounts, SettingsState(rows: rows, cliSignIn: waiting, batonAccounts: 5, version: "0.1.0")),
+        ("settings-accounts", .accounts, SettingsState(rows: rows, version: "0.1.0", canCheckForUpdates: true)),
+        ("settings-accounts-cli-sign-in", .accounts, SettingsState(rows: rows, cliSignIn: waiting, version: "0.1.0")),
         ("settings-general", .general, SettingsState(rows: rows, commandLineInstalled: true, version: "0.1.0", canCheckForUpdates: true)),
         ("settings-accounts-many", .accounts, SettingsState(rows: manyRows, version: "0.1.0")),
         ("settings-accounts-empty", .accounts, SettingsState(rows: [], version: "0.1.0")),

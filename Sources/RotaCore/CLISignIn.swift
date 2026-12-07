@@ -293,8 +293,6 @@ public struct KeychainSecrets: SecretStore {
     public init(service: String = KeychainSecrets.rotaService) { self.service = service }
 
     public static let rotaService = "rota CLI sign-in"
-    /// Where Claude Desktop Baton keeps its saved CLI sign-ins; read only, when importing its accounts.
-    public static let batonService = "Claude Desktop Baton CLI sign-in"
 
     private func query(_ key: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
@@ -329,4 +327,19 @@ public struct KeychainSecrets: SecretStore {
         guard SecItemCopyMatching(q as CFDictionary, &items) == errSecSuccess, let list = items as? [[String: Any]] else { return [] }
         return Set(list.compactMap { $0[kSecAttrAccount as String] as? String })
     }
+}
+
+/// A saved CLI sign-in as rota stores it: `{"claudeAiOauth": …, "oauthAccount": …}`.
+struct CLISignInEntry {
+    let login: [String: Any]
+    let account: [String: Any]
+
+    init?(data: Data) {
+        guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let login = entry[CLIAccounts.loginKey] as? [String: Any],
+              let account = entry[CLIAccounts.accountKey] as? [String: Any] else { return nil }
+        self.login = login; self.account = account
+    }
+
+    var identity: Identity? { CLIAccounts.identity(account) }
 }

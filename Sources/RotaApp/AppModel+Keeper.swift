@@ -208,7 +208,7 @@ extension AppModel {
         keeperState = state
         func decide(working: Int) -> AutoSwitchDecision {
             rules.decide(state: state, now: now, current: current?.account, accounts: accounts, usage: readings,
-                         cliSaved: cliSaved, working: working, busy: isBusy || keeper.supervisor.isRestarting, batonRunning: batonRunning)
+                         cliSaved: cliSaved, working: working, busy: isBusy || keeper.supervisor.isRestarting)
         }
         var result = decide(working: 0)
         // Counting working sessions reads many files: only when a switch would otherwise start.
@@ -254,7 +254,7 @@ extension AppModel {
         // A CLI that did not follow has no single fact to give; the title says enough.
         notifier.post(Notices.autoSwitchFailed(result.error == nil ? nil : result.failure))
         // Claude Desktop is on the target only when its sign-in changed; then it goes back to where the CLI still is.
-        let putBack = result.signInChanged && store.load(from) != nil && !BatonApp.isRunning
+        let putBack = result.signInChanged && store.load(from) != nil
         keeperState = keeper.store.update {
             $0.lastFailure = AutoSwitchFailure(at: now, from: from, to: to, reason: reason, message: failure, putBack: putBack)
             $0.pausedUntil = now.addingTimeInterval(rules.pauseAfterFailure)

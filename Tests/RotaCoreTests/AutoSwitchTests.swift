@@ -32,7 +32,7 @@ struct AutoSwitchTests {
     private func decide(_ state: KeeperState, usage: [String: UsageReading], cliSaved: Set<String> = [A, B, C],
                         working: Int = 0, current: String? = A) -> AutoSwitchDecision {
         rules.decide(state: state, now: now, current: current, accounts: accounts, usage: usage, cliSaved: cliSaved,
-                     working: working, busy: false, batonRunning: false)
+                     working: working, busy: false)
     }
 
     // Acceptance 1: off by default; off means no switch even at 100%.
