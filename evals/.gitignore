@@ -1,5 +1,7 @@
-# Variant results are scratch: graduation deletes them and keeps only regression/.
-*/baseline/
-*/v[0-9]*/
+# Run results are scratch: graduation deletes a capability eval's variants, and a regression run keeps its answers
+# only until the next run replaces them.
+**/baseline/
+**/v[0-9]*/
+**/pilot/
+**/runs/
 __pycache__/
-*/pilot/

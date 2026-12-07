@@ -4,9 +4,10 @@ eval folder's harness.py prepares, graded by its grade.py. Results land in <eval
 per answered trial), traces/<id>_rep<k>.json, and errors.jsonl (trials that never got an answer). A trial that already
 has a row is not run again.
 
-    python3 evals/run.py evals/rota-agent-skill --variant baseline --skill none --split all --reps 3
-    python3 evals/run.py evals/rota-agent-skill --variant v1 --skill skills/rota --split train
-    python3 evals/run.py evals/rota-agent-skill --variant v1 --report test
+    python3 evals/run.py evals/regression/rota-agent-skill --variant runs --skill skills/rota --split test
+    python3 evals/run.py evals/<capability eval> --variant baseline --skill none --split all --reps 3
+    python3 evals/run.py evals/<capability eval> --variant v1 --skill skills/rota --split train
+    python3 evals/run.py evals/<capability eval> --variant v1 --report test
 
 Access is the Anthropic API: ANTHROPIC_API_KEY comes from the environment or the repository's .env and goes only to the
 child process. The workspace's HOME is the disposable one, so no user skill, setting, or login is read.

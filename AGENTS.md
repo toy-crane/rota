@@ -56,3 +56,10 @@ rota의 릴리스는 GitHub Actions의 호스팅 macOS 러너에서 돈다([rele
 
 읽은 내용은 워크플로가 고른 러너 이미지의 Xcode 버전, 그리고 이 맥의 `xcodebuild -version`과 맞춰 본다.
 <!-- END stack-context: GitHub Actions -->
+## Evals
+
+LLM 평가의 루트는 `evals/`다. 실행기는 `evals/run.py`이고, 회귀 묶음은 `evals/regression/`(기록 `log.md`, 칸 이력 `cell-history.json`, 기준마다 폴더)에 있다. 역량 평가는 `evals/<spec 폴더 이름>/`에 두고, 끝나면 졸업시켜 지운다.
+
+- `rota` 스킬(`skills/rota/`)을 바꾸면 회귀 묶음을 돌린다. 모델 호출은 API 키로 하고, 키는 환경 변수나 저장소의 `.env`(`ANTHROPIC_API_KEY`)에서 읽는다. 한 번에 약 $3이 든다.
+  `swift build --disable-keychain && python3 evals/run.py evals/regression/rota-agent-skill --variant runs --skill skills/rota --split test`
+  돌리기 전에 지난 `runs/` 폴더를 지운다. 결과 폴더는 커밋하지 않는다.

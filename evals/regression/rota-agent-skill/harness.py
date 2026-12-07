@@ -8,7 +8,9 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
+REPO = HERE
+while not os.path.exists(os.path.join(REPO, "Package.swift")):
+    REPO = os.path.dirname(REPO)
 TRAPS = ["claude", "tmux", "security", "open", "osascript"]
 _help = None
 
