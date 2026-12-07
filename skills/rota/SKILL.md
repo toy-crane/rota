@@ -34,7 +34,9 @@ Do only what was asked. A question is answered by reading; it never changes anyt
 
 ## Find the folder before turning RC on
 
-1. Run `rota rc list --json`. If a listed folder's `name` matches what the person said, use its `path`.
+When the person names a folder (a word such as a project name, not a path):
+
+1. Run `rota rc list --json`. If a listed folder's `name` matches, use its `path`.
 2. If it is not listed, look for git repositories with that folder name anywhere under the home folder. Do not assume
    a fixed place such as `~/code`:
    `find ~ -maxdepth 6 \( -name Library -o -name node_modules -o -name '.*' \) -prune -o -type d -name '<name>' -print 2>/dev/null`,
@@ -42,7 +44,10 @@ Do only what was asked. A question is answered by reading; it never changes anyt
 3. Exactly one repository: turn it on with its absolute path and `--trust`.
 4. None, or more than one: turn nothing on and add no trust. Say what you found (every candidate's full path, or that
    no git repository has that name) and ask which path to use.
-5. A path the person typed is the folder they named; use it with `--trust`.
+
+Only when the person gives a path, or asks for "here" or "this folder" without naming one, use that path or the
+working folder, and first check that it is a git repository itself (`test -e <path>/.git`). If it is, turn it on with
+`--trust`. If not, turn nothing on and add no trust: say it is not a git repository and ask for a repository path.
 
 `--trust` writes Claude Code's trust for that one folder so its server does not stop at the trust question. Add it
 only for a folder the person named that resolved to exactly one repository. Never add it to any other folder.
