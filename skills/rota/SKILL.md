@@ -71,8 +71,8 @@ Check `rota rc list --json` about every 10 seconds, for at most 2 minutes, until
 - Add `--force` only after the person has heard that refusal in this conversation and still says to go ahead, or when
   their request already said that stopping working sessions is fine. Nothing else counts as consent.
 - `--force` only overrides the refusals for working sessions and for running inside Claude desktop. When the refusal
-  is that Claude is already on that account, that Claude Desktop Baton is on, or that a switch is already running,
-  `--force` changes nothing: say so instead.
+  is that Claude is already on that account or that a switch is already running, `--force` changes nothing: say so
+  instead.
 - If this conversation itself runs in one of rota's RC servers (the working folder is a running folder in
   `rota rc list --json`), first tell the person that this conversation will drop and reopen as the new account's RC
   session, and that the phone has to use that account too. Then switch.

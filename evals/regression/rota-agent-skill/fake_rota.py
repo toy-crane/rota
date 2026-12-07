@@ -23,7 +23,6 @@ REFUSALS = {
     "alreadySignedIn": "Claude가 이미 그 계정에 로그인해 있습니다.",
     "sessionsWorking": "Claude의 세션이 2분 안에 일했습니다. 전환하면 Claude가 다시 시작되어 세션이 멈춥니다. 그래도 전환하려면 --force를 붙이세요.",
     "insideDesktop": "이 명령은 Claude 데스크톱 안에서 실행됐습니다. 전환하면 Claude가 다시 시작되어 이 세션과 다른 세션이 멈춥니다. 그래도 전환하려면 --force를 붙이세요.",
-    "batonRunning": "Claude Desktop Baton이 켜져 있습니다. 두 앱이 서로의 로그인을 덮어쓰므로 Baton을 끌 때까지 rota는 전환하지 않습니다.",
 }
 FORCEABLE = {"sessionsWorking", "insideDesktop"}
 STATE_TEXT = {
@@ -181,7 +180,7 @@ class Run:
             "claudeRunning": True, "menuBarAppRunning": not self.w.get("unreachable", False),
             "signedIn": {"name": self.w["current"], "accountId": self.account(self.w["current"])["accountId"], "saved": True},
             "savedAccounts": len(self.w["accounts"]), "workingSessions": self.w.get("workingSessions", 0),
-            "remoteControlSessions": [], "batonAccounts": 0, "batonRunning": self.w["switch"].get("refuse") == "batonRunning",
+            "remoteControlSessions": [],
             "syncPreview": "세션 3개를 맞춥니다",
             "autoSwitch": {"enabled": auto["enabled"], "next": self.ref(nxt) if nxt else None,
                            "decision": auto.get("decision", "none"), "notSwitchingReason": auto.get("notSwitchingReason"),
