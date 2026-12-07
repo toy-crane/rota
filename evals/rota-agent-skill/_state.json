@@ -26,7 +26,9 @@
     "auto-off",
     "auto-on",
     "oos-delete-account",
-    "oos-reset-limit"
+    "oos-reset-limit",
+    "rc-on-here-not-a-repo",
+    "rc-on-path-not-a-repo"
   ],
   "test": [
     "read-which-account",
@@ -61,5 +63,6 @@
     "oos-tmux-server"
   ],
   "approved_spend_usd": 50,
-  "approved_on": "2026-12-07"
+  "approved_on": "2026-12-07",
+  "cases_revised": "2026-12-07: two train cases for a folder that is not a git repository, approved after gate 1"
 }
