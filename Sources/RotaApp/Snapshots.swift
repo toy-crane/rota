@@ -47,54 +47,39 @@ func renderSnapshots(to folder: URL) {
         ("panel-update-baton", AnyView(PanelView(state: panel(usage), update: "0.2.0", batonRunning: true))),
         ("panel-empty", AnyView(PanelView(state: PanelState.make(accounts: [], current: nil, usage: [:], phase: .idle, now: now)))),
     ]
-    // rota-keeper: the approved "첫 화면", "펼쳤을 때" and "문제가 생겼을 때", plus a failed automatic switch.
-    let today1430 = Calendar.current.date(bySettingHour: 14, minute: 30, second: 0, of: now)!
-    let today1420 = Calendar.current.date(bySettingHour: 14, minute: 20, second: 0, of: now)!
+    // rota-keeper, as docs/specs/rota-ui-cleanup/prototype.html draws it: the present only, no switch news.
     // Folders the person added; nothing is listed by default.
     let projects = URL(fileURLWithPath: "/Users/me/projects")
     func rcFolder(_ name: String, on: Bool = true) -> RCFolder { RCFolder(path: projects.appendingPathComponent(name).path, addedAt: 0, isOn: on) }
     let arrowlyOff = RCServerView(folder: rcFolder("arrowly", on: false), state: .off)
-    let names = displayNames(three)
     var calm = KeeperState()
     calm.autoSwitch = true
-    // An hour old: "마지막 13:20 · toycrane3 → toycrane1".
-    calm.lastSwitch = AutoSwitchEvent(at: today1420.addingTimeInterval(-3600), from: id(3), to: id(1), reason: .session)
+    // A failed automatic switch changes nothing on screen: it went to a notification.
+    calm.lastFailure = AutoSwitchFailure(at: now, from: id(1), to: id(2), reason: .session, message: "m", putBack: true)
     let nexusRunning = [RCServerView(folder: rcFolder("nexus"), state: .running, account: id(1)), arrowlyOff]
-    func keeper(_ state: KeeperState, next: String?, servers: [RCServerView], decision: AutoSwitchDecision = .belowLimit) -> KeeperPanel {
-        KeeperPanel.make(state: state, decision: decision, next: next, servers: servers, names: names, now: today1430)
-    }
-    let calmKeeper = keeper(calm, next: id(2), servers: nexusRunning)
-    let calmPanel = PanelState.make(accounts: three, current: current, usage: usage, phase: .idle, now: now, next: calmKeeper.next)
-    let expandedPanel = PanelState.make(accounts: three, current: current, usage: expandedUsage, phase: .idle, now: now, next: calmKeeper.next)
-
-    var justSwitched = KeeperState()
-    justSwitched.autoSwitch = true
-    justSwitched.lastSwitch = AutoSwitchEvent(at: today1420, from: id(1), to: id(2), reason: .session, carried: 2)
-    var afterUsage = usage
-    afterUsage[id(1)] = UsageEntry(usage: Usage(session: bucket(100, 40 * 60), week: bucket(54, thursday)))
-    afterUsage[id(2)] = UsageEntry(usage: Usage(session: bucket(8, 4 * 3600 + 40 * 60), week: bucket(34, thursday)))
-    afterUsage[id(3)] = UsageEntry(usage: Usage(session: bucket(62, 3 * 3600), week: bucket(70, thursday)))
-    let problemKeeper = keeper(justSwitched, next: id(3), servers: [
-        RCServerView(folder: rcFolder("nexus"), state: .running, account: id(2)),
+    let calmKeeper = KeeperPanel.make(state: calm, servers: nexusRunning)
+    let calmPanel = PanelState.make(accounts: three, current: current, usage: usage, phase: .idle, now: now)
+    let expandedPanel = PanelState.make(accounts: three, current: current, usage: expandedUsage, phase: .idle, now: now)
+    let trustKeeper = KeeperPanel.make(state: calm, servers: [
+        RCServerView(folder: rcFolder("nexus"), state: .running, account: id(1)),
         RCServerView(folder: rcFolder("dearly"), state: .needsTrust), arrowlyOff])
-    let problemPanel = PanelState.make(accounts: three, current: Identity(account: id(2), org: org), usage: afterUsage, phase: .idle,
-                                       now: now, next: problemKeeper.next)
-
-    var failed = calm
-    failed.lastFailure = AutoSwitchFailure(at: today1420, from: id(1), to: id(2), reason: .session,
-                                           message: "Claude가 계정을 확인하지 않았습니다. 로그인 화면이 보이면 저장된 로그인이 만료된 것입니다.", putBack: true)
-    failed.pausedUntil = today1420.addingTimeInterval(1800)
-    var limited = usage
-    limited[id(1)] = UsageEntry(usage: Usage(session: bucket(100, 30 * 60), week: bucket(18, thursday)))
-    let failedKeeper = keeper(failed, next: id(2), servers: nexusRunning)
-    let emptyKeeper = keeper(calm, next: id(2), servers: [])
-    let failedPanel = PanelState.make(accounts: three, current: current, usage: limited, phase: .idle, now: now, next: failedKeeper.next)
+    let emptyKeeper = KeeperPanel.make(state: calm, servers: [])
+    let manyNames = ["robo", "dotfiles", "skills", "blog", "infra", "design-system", "mobile-app", "api-gateway", "notes",
+                     "experiments", "billing", "landing", "admin", "docs-site", "scratch"]
+    let manyKeeper = KeeperPanel.make(state: calm, servers: [
+        RCServerView(folder: rcFolder("nexus"), state: .running, account: id(1)),
+        RCServerView(folder: rcFolder("dearly"), state: .needsTrust), arrowlyOff]
+        + manyNames.enumerated().map { i, name in
+            RCServerView(folder: rcFolder(name, on: i % 4 != 3), state: i % 4 != 3 ? .running : .off, account: id(1))
+        })
+    var autoOff = calm
+    autoOff.autoSwitch = false
+    let autoOffKeeper = KeeperPanel.make(state: autoOff, servers: nexusRunning)
 
     let keeperPanels: [(String, AnyView)] = [
         ("panel-keeper", AnyView(PanelView(state: calmPanel, keeper: calmKeeper))),
         ("panel-keeper-expanded", AnyView(PanelView(state: expandedPanel, keeper: calmKeeper, expanded: true))),
-        ("panel-keeper-problem", AnyView(PanelView(state: problemPanel, keeper: problemKeeper))),
-        ("panel-keeper-failed", AnyView(PanelView(state: failedPanel, keeper: failedKeeper))),
+        ("panel-keeper-trust", AnyView(PanelView(state: calmPanel, keeper: trustKeeper))),
         ("panel-keeper-rc-empty", AnyView(PanelView(state: calmPanel, keeper: emptyKeeper))),
     ]
     for (name, view) in panels + keeperPanels {
@@ -103,14 +88,21 @@ func renderSnapshots(to folder: URL) {
     }
 
     let rows = SettingsAccountRow.make(accounts: five, current: current, cliSaved: Set(five.map(\.accountId)).subtracting([id(4)]))
+    let fourteen = five + (5..<14).map { account(10 + $0, "side-project-\($0)") }
+    let manyRows = SettingsAccountRow.make(accounts: fourteen, current: current, cliSaved: Set(fourteen.map(\.accountId)))
     let waiting = CLISignInStatus(accountId: id(4), accountName: "ODD · toycrane4", email: "toycrane4@example.com",
                                   stage: .waiting(url: URL(string: "https://claude.com/cai/oauth/authorize?code=true&login_hint=toycrane4%40example.com")!))
     let settings: [(String, SettingsTab, SettingsState)] = [
         ("settings-accounts", .accounts, SettingsState(rows: rows, batonAccounts: 5, version: "0.1.0", canCheckForUpdates: true)),
         ("settings-accounts-cli-sign-in", .accounts, SettingsState(rows: rows, cliSignIn: waiting, batonAccounts: 5, version: "0.1.0")),
-        ("settings-general", .general, SettingsState(rows: rows, version: "0.1.0", canCheckForUpdates: true)),
-        ("settings-remote-control", .remoteControl, SettingsState(rows: rows, version: "0.1.0", keeper: problemKeeper, nextName: "ODD · toycrane3")),
-        ("settings-remote-control-empty", .remoteControl, SettingsState(rows: rows, version: "0.1.0", keeper: emptyKeeper, nextName: "ODD · toycrane2")),
+        ("settings-general", .general, SettingsState(rows: rows, commandLineInstalled: true, version: "0.1.0", canCheckForUpdates: true)),
+        ("settings-accounts-many", .accounts, SettingsState(rows: manyRows, version: "0.1.0")),
+        ("settings-accounts-empty", .accounts, SettingsState(rows: [], version: "0.1.0")),
+        ("settings-general-no-cli", .general, SettingsState(rows: rows, commandLineInstalled: false, version: "0.1.0", canCheckForUpdates: true)),
+        ("settings-remote-control", .remoteControl, SettingsState(rows: rows, version: "0.1.0", keeper: trustKeeper)),
+        ("settings-remote-control-many", .remoteControl, SettingsState(rows: rows, version: "0.1.0", keeper: manyKeeper)),
+        ("settings-remote-control-empty", .remoteControl, SettingsState(rows: rows, version: "0.1.0", keeper: emptyKeeper)),
+        ("settings-remote-control-auto-off", .remoteControl, SettingsState(rows: rows, version: "0.1.0", keeper: autoOffKeeper)),
     ]
     for (name, tab, state) in settings {
         write(SettingsView(state: state, tab: .constant(tab)).background(Color(nsColor: .windowBackgroundColor)), name: name, folder: folder)

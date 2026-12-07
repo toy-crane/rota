@@ -69,8 +69,6 @@ public struct AccountRow: Equatable, Sendable, Identifiable {
     public var limitResets: LimitResetSummary?
     /// The Claude Code CLI is signed in to this account while Claude Desktop is on another.
     public var isCLI = false
-    /// The automatic switch would pick this account next: the "다음" badge.
-    public var isNext = false
     /// Why usage is unavailable, shown on hover.
     public var failureReason: String?
 
@@ -101,7 +99,7 @@ public struct PanelState: Equatable, Sendable {
     public let busy: Bool
 
     public static func make(accounts: [SavedAccount], current: Identity?, usage: [String: UsageEntry],
-                            phase: Phase, now: Date, cli: CLIState? = nil, next: String? = nil) -> PanelState {
+                            phase: Phase, now: Date, cli: CLIState? = nil) -> PanelState {
         let names = displayNames(accounts)
         var target: String?
         let busy: Bool
@@ -134,7 +132,6 @@ public struct PanelState: Equatable, Sendable {
                 limitResets: remaining == 0 ? nil : LimitResetSummary(
                     remaining: remaining, until: resets.compactMap(\.expiresAt).min().map { UsageText.day($0) }),
                 isCLI: !isCurrent && cli?.identity == account.identity,
-                isNext: !isCurrent && account.accountId == next,
                 failureReason: entry?.failure?.reason)
         }
         return PanelState(rows: rows, busy: busy)
@@ -190,7 +187,7 @@ public enum Alerts {
 
     public static let addAccountReady = AlertContent(
         title: "Claude 데스크톱에서 로그인해 주세요",
-        message: "추가할 계정으로 로그인하면 이어서 브라우저에서 CLI 로그인을 받습니다.",
+        message: "추가할 계정으로 로그인해 주세요.",
         buttons: ["확인"])
 
     public static let batonRunning = AlertContent(

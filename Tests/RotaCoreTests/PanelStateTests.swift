@@ -165,6 +165,11 @@ struct PanelStateTests {
         #expect(Alerts.cliNotFollowing(to: "X", cli: nil).message.hasPrefix("CLI는 로그아웃된 그대로입니다."))
     }
 
+    // rota-ui-cleanup 16: the add-account alert only says what to do.
+    @Test func addingAnAccountAsksOnlyToSignIn() {
+        #expect(Alerts.addAccountReady.message == "추가할 계정으로 로그인해 주세요.")
+    }
+
     // AC15: removing asks first and says only rota's copies go.
     @Test func removingAsksFirst() {
         let alert = Alerts.confirmRemove("ODD · toycrane4")

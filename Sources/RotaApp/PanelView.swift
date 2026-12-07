@@ -12,7 +12,7 @@ struct PanelActions {
     var quit: () -> Void = {}
 }
 
-/// The menu bar panel, shaped like macOS's Wi-Fi menu (the approved "첫 화면", "펼쳤을 때" and "문제가 생겼을 때"):
+/// The menu bar panel, shaped like macOS's Wi-Fi menu (docs/specs/rota-ui-cleanup/prototype.html):
 /// the automatic switch, the signed-in account, the other accounts, the Remote Control folders, then "rota 설정…"
 /// and "rota 종료". It sits on the system's panel material; the system accent draws the bars, the switches and the
 /// current account, red only a reached limit, yellow only a folder waiting for a person.
@@ -208,13 +208,6 @@ private struct OtherAccountRow: View {
                     .font(.system(size: 13))
                     .foregroundStyle(row.isAtLimit ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimit(1).truncationMode(.tail)
-                if row.isNext {
-                    Text("다음")
-                        .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Color.accentColor)
-                        .padding(.horizontal, 7).padding(.vertical, 1.5)
-                        .background(Capsule().fill(Color.accentColor.opacity(0.16)))
-                        .help("한도에 닿으면 이 계정으로 넘어갑니다.")
-                }
                 if row.isCLI {
                     Text("CLI")
                         .font(.system(size: 9.5, weight: .semibold))
@@ -240,7 +233,7 @@ private struct OtherAccountRow: View {
         .disabled(!enabled)
         .onHover { hovering = $0 }
         .help(row.failureReason ?? "")
-        .accessibilityLabel("\(row.name)\(row.isNext ? ", 다음 순번" : ""), 5H \(row.session.percent), WK \(row.week.percent)\(row.isAtLimit ? ", 한도에 닿음" : "")")
+        .accessibilityLabel("\(row.name), 5H \(row.session.percent), WK \(row.week.percent)\(row.isAtLimit ? ", 한도에 도달" : "")")
     }
 
     /// "8% · 34%": only a reached number turns red.
@@ -272,39 +265,20 @@ private struct MenuRow<Label: View>: View {
     }
 }
 
-/// "자동 전환" with its switch, and under it what last happened (approved "첫 화면" and "문제가 생겼을 때").
+/// "자동 전환" with its switch. What a switch did goes to macOS notifications, not here (docs/decisions/status-notices.md).
 private struct AutoSwitchSection: View {
     let keeper: KeeperPanel
     let setAutoSwitch: (Bool) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text("자동 전환").font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Toggle("자동 전환", isOn: Binding(get: { keeper.autoSwitch }, set: setAutoSwitch))
-                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
-                    .help(AutoSwitchCopy.description)
-            }
-            ForEach(Array(keeper.lines.enumerated()), id: \.offset) { _, line in
-                Text(line.text)
-                    .font(.system(size: 11, weight: line.emphasized ? .semibold : .regular))
-                    .foregroundStyle(line.emphasized ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        HStack {
+            Text("자동 전환").font(.system(size: 13, weight: .semibold))
+            Spacer()
+            Toggle("자동 전환", isOn: Binding(get: { keeper.autoSwitch }, set: setAutoSwitch))
+                .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                .help(AutoSwitchCopy.description)
         }
         .padding(.horizontal, PanelMetrics.inset).padding(.top, 7).padding(.bottom, 2)
-    }
-}
-
-/// The folder in a tinted circle, as in the approved screens.
-private struct FolderBadge: View {
-    var body: some View {
-        ZStack {
-            Circle().fill(Color.accentColor.opacity(0.14))
-            Image(systemName: "folder").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.accentColor)
-        }
-        .frame(width: 24, height: 24)
     }
 }
 
@@ -314,7 +288,7 @@ let attentionYellow = Color(nsColor: NSColor(name: nil) { appearance in
 })
 
 /// The Remote Control section: the folders the person added, each with its state and switch, then "폴더 추가…".
-/// Nothing is listed until the person adds a folder.
+/// Nothing is listed until the person adds a folder; what a waiting folder needs shows on hover.
 private struct RemoteControlSection: View {
     let keeper: KeeperPanel
     let actions: PanelActions
@@ -322,14 +296,8 @@ private struct RemoteControlSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader("Remote Control")
-            if keeper.folders.isEmpty {
-                Text("폴더가 없습니다.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-                    .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 4)
-            }
             ForEach(keeper.folders) { row in
                 HStack(alignment: .top, spacing: 10) {
-                    FolderBadge()
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.name)
                             .font(.system(size: 13, weight: row.isOn ? .semibold : .regular))
@@ -339,9 +307,7 @@ private struct RemoteControlSection: View {
                             Text(state)
                                 .font(.system(size: 11, weight: row.needsPerson ? .semibold : .regular))
                                 .foregroundStyle(row.needsPerson ? AnyShapeStyle(attentionYellow) : AnyShapeStyle(.secondary))
-                        }
-                        if let hint = row.hint {
-                            Text(hint).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                                .help(row.hint ?? "")
                         }
                     }
                     Spacer(minLength: 6)

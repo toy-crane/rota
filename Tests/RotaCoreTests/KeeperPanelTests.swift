@@ -4,12 +4,10 @@ import Testing
 
 private let A = ClaudeFixture.a
 private let B = ClaudeFixture.b
-private let C = ClaudeFixture.c
 
 @Suite("Keeper panel")
 struct KeeperPanelTests {
     let utc = TimeZone(identifier: "UTC")!
-    let names = [A: "ODD · toycrane1", B: "ODD · toycrane2", C: "ODD · toycrane3"]
     /// 2026-12-05 14:30 UTC
     let now = Date(timeIntervalSince1970: 1_796_481_000)
 
@@ -18,54 +16,11 @@ struct KeeperPanelTests {
         return c.date(bySettingHour: hour, minute: minute, second: 0, of: now)!
     }
 
-    private func panel(_ change: (inout KeeperState) -> Void = { _ in }, decision: AutoSwitchDecision = .belowLimit,
-                       next: String? = B, servers: [RCServerView] = []) -> KeeperPanel {
+    private func panel(_ change: (inout KeeperState) -> Void = { _ in }, servers: [RCServerView] = []) -> KeeperPanel {
         var state = KeeperState()
         state.autoSwitch = true
         change(&state)
-        var calendar = Calendar.current
-        calendar.timeZone = utc
-        return KeeperPanel.make(state: state, decision: decision, next: next, servers: servers,
-                                names: names, now: now, timeZone: utc)
-    }
-
-    @Test func anOlderSwitchReadsAsTheLastOne() {
-        let p = panel { $0.lastSwitch = AutoSwitchEvent(at: at(12, 20), from: C, to: A, reason: .session) }
-        #expect(p.lines == [PanelLine("마지막 12:20 · toycrane3 → toycrane1")])
-        #expect(!p.problem)
-        #expect(p.next == B)
-    }
-
-    @Test func aSwitchThatJustHappenedIsBoldWithTheReasonAndTheReopenedConversations() {
-        let p = panel { $0.lastSwitch = AutoSwitchEvent(at: at(14, 20), from: A, to: B, reason: .session, carried: 2) }
-        #expect(p.lines == [PanelLine("방금 14:20 · toycrane1 → toycrane2 (5H 한도)", emphasized: true),
-                            PanelLine("RC 대화 2개를 이어 붙였습니다.")])
-    }
-
-    // Acceptance 13: a failed automatic switch shows what happened, that it was put back, and the pause.
-    @Test func aFailedSwitchShowsTheFailureThePutBackAndThePauseAndRaisesTheDotUntilSeen() {
-        let failure = AutoSwitchFailure(at: at(14, 20), from: A, to: B, reason: .session, message: "Claude가 계정을 확인하지 않았습니다.", putBack: true)
-        let p = panel { $0.lastFailure = failure; $0.pausedUntil = at(14, 50) }
-        #expect(p.lines == [PanelLine("자동 전환 실패 14:20 · toycrane1 → toycrane2", emphasized: true),
-                            PanelLine("Claude가 계정을 확인하지 않았습니다. toycrane1 계정으로 되돌렸습니다. 14:50까지 쉽니다.")])
-        #expect(p.problem)
-        #expect(!panel { $0.lastFailure = failure; $0.failureSeen = true }.problem)
-    }
-
-    // Acceptance 11: no next in line raises the dot and says why.
-    @Test func noAccountNextInLineSaysSoAndRaisesTheDot() {
-        let p = panel(next: nil)
-        #expect(p.lines.first?.text == "넘어갈 계정이 없습니다. 모두 한도에 닿았거나 CLI 로그인이 없습니다.")
-        #expect(p.problem)
-        #expect(p.next == nil)
-        // With the automatic switch off, nothing of it shows (as in rota-foundation).
-        let off = panel({ $0.autoSwitch = false }, next: nil)
-        #expect(off.lines.isEmpty && !off.problem && off.next == nil)
-    }
-
-    @Test func waitingForQuietSessionsIsShown() {
-        let p = panel(decision: .waiting(target: B, reason: .week, since: at(14, 25), deadline: at(14, 35)))
-        #expect(p.lines.first == PanelLine("WK 한도에 닿았습니다. 늦어도 14:35에 toycrane2(으)로 넘어갑니다.", emphasized: true))
+        return KeeperPanel.make(state: state, servers: servers, timeZone: utc)
     }
 
     // Acceptance 8: a folder waiting for a person is yellow with its hint, and the menu bar gets a dot.
@@ -80,18 +35,40 @@ struct KeeperPanelTests {
         let p = panel(servers: servers)
         #expect(p.folders.map(\.name) == ["arrowly", "dearly", "nexus"])
         #expect(p.folders.map(\.isOn) == [false, true, true])
-        #expect(p.folders.map(\.state) == [nil, "확인 필요", "실행 중"])
-        #expect(p.folders[1].needsPerson && p.folders[1].hint == "터미널에서 한 번 승인하면 시작됩니다")
+        #expect(p.folders.map(\.state) == [nil, "폴더 신뢰 필요", "실행 중"])
+        #expect(p.folders[1].needsPerson && p.folders[1].hint == "터미널에서 이 폴더로 claude를 한 번 열고 신뢰를 허용해 주세요.")
         #expect(p.problem)
         #expect(panel(servers: []).folders.isEmpty)
     }
 
-    @Test func theNextAccountCarriesTheBadge() {
-        let accounts = [A, B, C].enumerated().map { i, id in
-            SavedAccount(accountId: id, orgId: ClaudeFixture.org, email: nil, savedAt: Double(i), signIn: SignIn(config: [:], cookieSchema: 24, cookies: []))
+    // rota-ui-cleanup: switch news goes to macOS notifications, so the dot is only for folders waiting for a person.
+    @Test func theDotRisesOnlyForAFolderWaitingForAPerson() {
+        let failure = AutoSwitchFailure(at: at(14, 20), from: A, to: B, reason: .session, message: "m", putBack: true)
+        let failed = panel { $0.lastFailure = failure; $0.pausedUntil = at(14, 50) }
+        #expect(!failed.problem)
+        let folder = RCFolder(path: "/Users/me/projects/dearly", addedAt: 1)
+        for state in [RCServerState.needsTrust, .needsRemoteControl, .needsLogin] {
+            #expect(panel(servers: [RCServerView(folder: folder, state: state)]).problem)
         }
-        let state = PanelState.make(accounts: accounts, current: Identity(account: A, org: ClaudeFixture.org), usage: [:],
-                                    phase: .idle, now: now, next: B)
-        #expect(state.others.map(\.isNext) == [true, false])
+        #expect(!panel(servers: [RCServerView(folder: folder, state: .running)]).problem)
+    }
+
+    // rota-ui-cleanup: the state names what the person must do; how to do it is on hover.
+    @Test func aFolderWaitingForAPersonSaysWhatItNeeds() {
+        let folder = RCFolder(path: "/Users/me/projects/dearly", addedAt: 1)
+        let trust = panel(servers: [RCServerView(folder: folder, state: .needsTrust)]).folders[0]
+        #expect(trust.state == "폴더 신뢰 필요")
+        #expect(trust.hint == "터미널에서 이 폴더로 claude를 한 번 열고 신뢰를 허용해 주세요.")
+        let remote = panel(servers: [RCServerView(folder: folder, state: .needsRemoteControl)]).folders[0]
+        #expect(remote.state == "Remote Control 허용 필요")
+        #expect(remote.hint == "터미널에서 claude remote-control을 한 번 실행해 허용해 주세요.")
+        // `rota rc list` keeps its own words (the spec leaves command-line output alone).
+        #expect(RCServerState.needsTrust.text() == "확인 필요")
+        #expect(RCServerState.needsTrust.hint == "터미널에서 한 번 승인하면 시작됩니다")
+    }
+
+    // rota-ui-cleanup: the screens say "도달", never "닿".
+    @Test func theAutoSwitchHelpSaysReached() {
+        #expect(AutoSwitchCopy.description == "5H나 WK 한도에 도달하면 여유가 가장 많은 계정으로 넘어갑니다.")
     }
 }

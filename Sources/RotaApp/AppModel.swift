@@ -62,7 +62,7 @@ final class AppModel {
     @ObservationIgnored var wakeObserver: NSObjectProtocol?
 
     var panel: PanelState {
-        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState, next: keeperPanel.next)
+        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
     }
     var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSaved) }
     /// A switch, an account add, or an update about to quit the app: no new switch may start.

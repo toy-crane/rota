@@ -42,8 +42,7 @@ extension AppModel {
     }
 
     var keeperPanel: KeeperPanel {
-        KeeperPanel.make(state: keeperState, decision: decision, next: nextInLine, servers: servers,
-                         names: displayNames(accounts), now: now)
+        KeeperPanel.make(state: keeperState, servers: servers)
     }
 
     /// The usage the automatic switch may act on: fetched successfully, with when.
@@ -52,10 +51,6 @@ extension AppModel {
             guard entry.failure == nil, let value = entry.usage, let checked = entry.checked else { return nil }
             return UsageReading(usage: value, readAt: checked)
         }
-    }
-
-    var nextInLine: String? {
-        NextInLine.pick(from: accounts, current: current?.account, usage: readings, cliSaved: cliSaved)?.accountId
     }
 
     /// Servers start once the login shell's PATH is known, so their sessions find the person's tools.
