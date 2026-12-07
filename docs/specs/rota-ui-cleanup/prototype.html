@@ -443,7 +443,7 @@
     ['Default', '자동 전환했습니다', 'toycrane1 → toycrane2', '8%'],
     ['자동 전환 실패', '자동 전환하지 못했습니다', 'Claude 데스크톱을 종료하지 못했습니다.', '100%'],
     ['넘어갈 계정 없음', '넘어갈 계정이 없습니다', '모든 계정이 한도에 도달했습니다.', '100%'],
-    ['CLI 안 따라옴', 'toycrane2 CLI 로그인 필요', '터미널과 Remote Control은 아직 toycrane1을 씁니다.', '8%'],
+    ['CLI 안 따라옴', 'toycrane2 CLI 로그인 필요', '', '8%'],
   ].map(([k, t, b, mb]) => `<div data-when="${k}"><div class="desk">${menubar(mb)}${toast(t, b)}</div></div>`).join('');
 })();
 </script>
