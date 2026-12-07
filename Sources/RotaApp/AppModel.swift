@@ -168,7 +168,7 @@ final class AppModel {
 
     func settingsOpened() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
-        commandLineInstalled = CommandLineTool.state == .installed
+        commandLineInstalled = CommandLineTool.isInstalled
         batonAccounts = BatonImport.accounts(.live).count
         refreshCLI()
     }
@@ -440,9 +440,9 @@ final class AppModel {
     }
 
     func installCommandLine() {
+        defer { commandLineInstalled = CommandLineTool.isInstalled }
         do {
             try CommandLineTool.install()
-            commandLineInstalled = true
             show(Alerts.commandLineInstalled(onPath: CommandLineTool.isOnPath()))
         } catch {
             show(Alerts.commandLineFailed((error as? RotaError)?.message ?? error.localizedDescription))

@@ -82,37 +82,37 @@ enum LiveAgent {
     }
 }
 
-/// The `rota` link in `~/.local/bin` that puts the command on the PATH.
+/// What "명령줄 도구 설치" puts in the home folder: the `rota` link in `~/.local/bin` that puts the command on the
+/// PATH, and the `rota` skill in `~/.claude/skills` that tells agents how to use it. Both point into this app.
 enum CommandLineTool {
-    enum State: Equatable { case installed, missing, broken, occupied }
-
     static var link: URL {
         Home.url.appendingPathComponent(".local/bin/\(AgentCommand.commandName)")
     }
 
-    static var target: URL? { Bundle.main.executableURL?.resolvingSymlinksInPath() }
-
-    static var state: State {
-        let fm = FileManager.default
-        if let destination = try? fm.destinationOfSymbolicLink(atPath: link.path) {
-            let resolved = URL(fileURLWithPath: destination, relativeTo: link.deletingLastPathComponent()).resolvingSymlinksInPath()
-            return resolved.path == target?.path && fm.isExecutableFile(atPath: resolved.path) ? .installed : .broken
-        }
-        return fm.fileExists(atPath: link.path) ? .occupied : .missing
+    static var skillLink: URL {
+        Home.url.appendingPathComponent(".claude/skills/\(AgentCommand.commandName)")
     }
 
-    /// Creates the link; replaces a link that points elsewhere, never a real file.
+    static var target: URL? { Bundle.main.executableURL?.resolvingSymlinksInPath() }
+
+    /// `Contents/Resources/skills/rota` of the app the executable is in.
+    static var skillTarget: URL? {
+        target?.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/skills/\(AgentCommand.commandName)")
+    }
+
+    static var tools: CommandLineInstall? {
+        guard let target, let skillTarget else { return nil }
+        return CommandLineInstall(links: [InstallLink(link: link, target: target), InstallLink(link: skillLink, target: skillTarget)])
+    }
+
+    static var isInstalled: Bool { tools?.isInstalled ?? false }
+
+    /// Installs what is missing; a place taken by something rota did not make is left alone.
     static func install() throws {
-        guard let target else { throw RotaError("앱의 실행 파일을 찾지 못했습니다.") }
-        let fm = FileManager.default
-        switch state {
-        case .installed: return
-        case .occupied: throw RotaError("~/.local/bin/\(AgentCommand.commandName)에 다른 파일이 있어 그대로 두었습니다.")
-        case .broken: try fm.removeItem(at: link)
-        case .missing: break
-        }
-        try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try fm.createSymbolicLink(at: link, withDestinationURL: target)
+        guard let tools else { throw RotaError("앱의 실행 파일을 찾지 못했습니다.") }
+        let failures = tools.install()
+        if !failures.isEmpty { throw RotaError(failures.joined(separator: "\n")) }
     }
 
     /// Whether the user's login shell finds commands in `~/.local/bin`; nil when the shell could not be asked.
