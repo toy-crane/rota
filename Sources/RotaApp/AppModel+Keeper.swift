@@ -123,6 +123,17 @@ extension AppModel {
         return failure
     }
 
+    /// `rota rc on <folder> --trust`: the person named the folder, so its trust goes into Claude Code's config before it
+    /// is turned on (docs/decisions/remote-control-servers.md). Returns why it failed, or what happened to the trust.
+    func trustAndTurnOn(_ path: String) -> (error: String?, trust: FolderTrust?) {
+        defer { keeperTick() }
+        do {
+            return (nil, try keeper.supervisor.turnOn(URL(fileURLWithPath: path), trusting: 10).1)
+        } catch {
+            return (error.message, nil)
+        }
+    }
+
     /// Takes a folder off the list and stops rota's server for it, as the settings window's "빼기", the panel row's
     /// "목록에서 빼기" and `rota rc remove` do.
     func removeFolder(_ path: String) {

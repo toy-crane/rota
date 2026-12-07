@@ -58,15 +58,19 @@ public struct ControlRequest: Codable, Equatable, Sendable {
     public var insideDesktop: Bool
     /// For `rcOn`, `rcOff` and `rcRemove`: the folder's absolute path.
     public var folder: String?
+    /// For `rcOn`: write the folder's trust in Claude Code's config first (`--trust`).
+    public var trust: Bool
 
     public init(accountId: String, force: Bool = false, insideDesktop: Bool = false) {
         self.action = .switchAccount; self.accountId = accountId; self.force = force; self.insideDesktop = insideDesktop
+        self.trust = false
     }
 
-    public static func rc(_ on: Bool, folder: String) -> ControlRequest {
+    public static func rc(_ on: Bool, folder: String, trust: Bool = false) -> ControlRequest {
         var request = ControlRequest(accountId: "")
         request.action = on ? .rcOn : .rcOff
         request.folder = folder
+        request.trust = trust
         return request
     }
 
@@ -83,7 +87,7 @@ public struct ControlRequest: Codable, Equatable, Sendable {
         return request
     }
 
-    enum CodingKeys: String, CodingKey { case action, accountId, force, insideDesktop, folder }
+    enum CodingKeys: String, CodingKey { case action, accountId, force, insideDesktop, folder, trust }
 
     // A request without an action is a switch, as every request was before rota-keeper.
     public init(from decoder: Decoder) throws {
@@ -93,6 +97,7 @@ public struct ControlRequest: Codable, Equatable, Sendable {
         force = try values.decodeIfPresent(Bool.self, forKey: .force) ?? false
         insideDesktop = try values.decodeIfPresent(Bool.self, forKey: .insideDesktop) ?? false
         folder = try values.decodeIfPresent(String.self, forKey: .folder)
+        trust = try values.decodeIfPresent(Bool.self, forKey: .trust) ?? false
     }
 }
 
@@ -136,12 +141,16 @@ public struct ControlResponse: Codable, Equatable, Sendable {
     public var refusal: Refusal?
     /// For `done`: nil when Claude confirmed the target account.
     public var error: String?
-    public init(event: Event, refusal: Refusal? = nil, error: String? = nil) {
-        self.event = event; self.refusal = refusal; self.error = error
+    /// For `done` of `rc on --trust`: what happened to the folder's trust.
+    public var trust: FolderTrust?
+    public init(event: Event, refusal: Refusal? = nil, error: String? = nil, trust: FolderTrust? = nil) {
+        self.event = event; self.refusal = refusal; self.error = error; self.trust = trust
     }
     public static let accepted = ControlResponse(event: .accepted)
     public static func refused(_ refusal: Refusal) -> ControlResponse { ControlResponse(event: .refused, refusal: refusal) }
-    public static func done(error: String?) -> ControlResponse { ControlResponse(event: .done, error: error) }
+    public static func done(error: String?, trust: FolderTrust? = nil) -> ControlResponse {
+        ControlResponse(event: .done, error: error, trust: trust)
+    }
 }
 
 public enum ControlError: Error, Equatable, Sendable {
@@ -224,6 +233,7 @@ public enum AgentCommand {
             case "--best": options.best = true
             case "--no-wait": options.noWait = true
             case "--refresh": options.refresh = true
+            case "--trust": options.trust = true
             case "-h", "--help": words.insert("help", at: 0)
             default:
                 if argument.hasPrefix("--") { return fail("모르는 옵션입니다: \(argument). `\(commandName) help`를 실행해 보세요.", options) }
@@ -232,6 +242,9 @@ public enum AgentCommand {
         }
         let command = words.first ?? "help"
         let rest = words.dropFirst().joined(separator: " ")
+        if options.trust && !(command == "rc" && words.dropFirst().first == "on") {
+            return fail("--trust는 `\(commandName) rc on <폴더>`에만 붙일 수 있습니다.", options)
+        }
         switch command {
         case "help": return options.json ? json(["help": help], code: Exit.success) : AgentOutput(text: help, code: Exit.success)
         case "accounts": return accounts(context, options)
@@ -256,7 +269,7 @@ public enum AgentCommand {
         return !["-psn", "-NS", "-Apple"].contains { first.hasPrefix($0) }
     }
 
-    struct Options { var json = false, force = false, best = false, noWait = false, refresh = false }
+    struct Options { var json = false, force = false, best = false, noWait = false, refresh = false, trust = false }
 
     // MARK: commands
 

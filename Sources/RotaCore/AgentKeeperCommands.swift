@@ -128,8 +128,13 @@ extension AgentCommand {
             let folder = listed.contains(where: { $0.path == path }) || FileManager.default.fileExists(atPath: path)
                 ? path : RCFolderQuery.onList(query, listed, workingDirectory: context.workingDirectory)?.path ?? path
             let name = URL(fileURLWithPath: folder).lastPathComponent
-            return await send(.rc(true, folder: folder), context, options, folder: folder,
-                              success: "\(name)을(를) 켰습니다. 1분 안에 서버가 뜹니다.")
+            return await send(.rc(true, folder: folder, trust: options.trust), context, options, folder: folder,
+                              success: "\(name)을(를) 켰습니다. 1분 안에 서버가 뜹니다.", trusted: { trust in
+                                  switch trust {
+                                  case .written: return "\(name)의 폴더 신뢰를 Claude Code에 적었습니다."
+                                  case .already: return "\(name)은(는) 이미 신뢰한 폴더라 Claude Code의 설정을 바꾸지 않았습니다."
+                                  }
+                              })
         case "off", "remove":
             let remove = sub == "remove"
             guard !query.isEmpty else { return fail("폴더를 적어 주세요. 예: `\(commandName) rc \(sub) dearly`", options) }
@@ -155,17 +160,19 @@ extension AgentCommand {
 
     /// Hands a change to the menu bar app and waits for its answer.
     private static func send(_ request: ControlRequest, _ context: AgentContext, _ options: Options, folder: String? = nil,
-                             success: String) async -> AgentOutput {
-        func out(_ result: String, _ message: String, _ code: Int32) -> AgentOutput {
+                             success: String, trusted: (FolderTrust) -> String = { _ in "" }) async -> AgentOutput {
+        func out(_ result: String, _ message: String, _ code: Int32, trust: FolderTrust? = nil) -> AgentOutput {
             var body: [String: Any] = ["result": result, "message": message]
             if let folder { body["folder"] = folder }
+            if request.trust { body["trust"] = trust?.rawValue ?? NSNull() }
             return options.json ? json(body, code: code) : AgentOutput(text: message, code: code)
         }
         switch await context.requestSwitch(request, true) {
         case .success(let response):
             if response.event == .refused { return out("refused", (response.refusal ?? .switching).message, Exit.refused) }
             if let error = response.error { return out("failed", error, Exit.error) }
-            return out("done", success, Exit.success)
+            let message = response.trust.map { trusted($0) + " " + success } ?? success
+            return out("done", message, Exit.success, trust: response.trust)
         case .failure(.unreachable):
             return out("unreachable", "rota 메뉴 막대 앱에 닿지 못했거나 켜지 못했습니다.", Exit.unreachable)
         case .failure(.timedOut):

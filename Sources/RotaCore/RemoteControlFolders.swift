@@ -27,9 +27,12 @@ public struct RCFolder: Codable, Equatable, Sendable, Identifiable {
 public enum RCFolderError: Error, Equatable, Sendable {
     case notFound(String)
     case notRepository(String)
+    /// `--trust` could not write the folder's trust; the folder was not turned on.
+    case trust(FolderTrustError)
 
     public var message: String {
         switch self {
+        case .trust(let error): return error.message
         case .notFound(let path): return "\(Paths.tilde(path)) 폴더를 찾지 못했습니다."
         case .notRepository(let path):
             return "\(Paths.tilde(path))은(는) git 저장소가 아닙니다. git 저장소만 넣을 수 있습니다."

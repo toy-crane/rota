@@ -239,6 +239,10 @@ final class AppModel {
     private func handle(_ request: ControlRequest, _ reply: ControlReply) {
         switch request.action {
         case .switchAccount: break
+        case .rcOn where request.trust:
+            let (error, trust) = trustAndTurnOn(request.folder ?? "")
+            reply.send(.done(error: error, trust: trust))
+            return
         case .rcOn, .rcOff:
             let error = setFolder(request.folder ?? "", on: request.action == .rcOn, showErrors: false)
             reply.send(.done(error: error))

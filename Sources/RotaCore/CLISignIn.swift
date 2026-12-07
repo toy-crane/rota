@@ -170,15 +170,20 @@ public final class CLIAccounts: @unchecked Sendable {
         (try? JSONSerialization.jsonObject(with: Data(contentsOf: paths.globalConfig))) as? [String: Any]
     }
 
-    /// Keeps every other setting and the file's permissions; written to a temp file and renamed.
-    private func writeConfig(_ config: [String: Any]) throws {
+    private func writeConfig(_ config: [String: Any]) throws { try ClaudeConfigFile.write(config, to: paths.globalConfig) }
+}
+
+/// Writes Claude Code's `~/.claude.json` as a whole. Callers hold Claude Code's config lock.
+enum ClaudeConfigFile {
+    /// Keeps the file's permissions; written to a temp file and renamed.
+    static func write(_ config: [String: Any], to file: URL) throws {
         let data = try JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .withoutEscapingSlashes])
-        let mode = (try? FileManager.default.attributesOfItem(atPath: paths.globalConfig.path))?[.posixPermissions] as? Int ?? 0o600
-        let temp = paths.globalConfig.deletingLastPathComponent().appendingPathComponent(".claude.json.rota-\(UUID().uuidString).tmp")
+        let mode = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.posixPermissions] as? Int ?? 0o600
+        let temp = file.deletingLastPathComponent().appendingPathComponent("\(file.lastPathComponent).rota-\(UUID().uuidString).tmp")
         guard FileManager.default.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: mode]) else {
             throw RotaError("~/.claude.json을 쓰지 못했습니다.")
         }
-        guard rename(temp.path, paths.globalConfig.path) == 0 else {
+        guard rename(temp.path, file.path) == 0 else {
             try? FileManager.default.removeItem(at: temp)
             throw RotaError("~/.claude.json을 바꾸지 못했습니다.")
         }
