@@ -49,14 +49,14 @@ public enum BestAccount {
 /// automatic switch (docs/decisions/agent-cli.md).
 public struct ControlRequest: Codable, Equatable, Sendable {
     public enum Action: String, Codable, Sendable {
-        case switchAccount = "switch", rcOn, rcOff, autoOn, autoOff
+        case switchAccount = "switch", rcOn, rcOff, rcRemove, autoOn, autoOff
     }
     public var action: Action
     public var accountId: String
     public var force: Bool
     /// The command was run by an agent inside Claude Desktop, which the switch would stop.
     public var insideDesktop: Bool
-    /// For `rcOn` and `rcOff`: the folder's absolute path.
+    /// For `rcOn`, `rcOff` and `rcRemove`: the folder's absolute path.
     public var folder: String?
 
     public init(accountId: String, force: Bool = false, insideDesktop: Bool = false) {
@@ -66,6 +66,13 @@ public struct ControlRequest: Codable, Equatable, Sendable {
     public static func rc(_ on: Bool, folder: String) -> ControlRequest {
         var request = ControlRequest(accountId: "")
         request.action = on ? .rcOn : .rcOff
+        request.folder = folder
+        return request
+    }
+
+    public static func rcRemove(folder: String) -> ControlRequest {
+        var request = ControlRequest(accountId: "")
+        request.action = .rcRemove
         request.folder = folder
         return request
     }
@@ -179,18 +186,15 @@ public struct AgentContext: Sendable {
     public var keeper: (@Sendable () -> KeeperFacts)?
     /// Where the command runs, for folders given as relative paths.
     public var workingDirectory: URL
-    /// Where a bare folder name is looked for (`~/code`).
-    public var codeRoot: URL
 
     public init(claude: ClaudePaths, store: AccountStore, usage: UsageReader, environment: [String: String],
                 now: @escaping @Sendable () -> Date = { Date() }, status: @escaping @Sendable () -> StatusFacts,
                 requestSwitch: @escaping @Sendable (ControlRequest, Bool) async -> Result<ControlResponse, ControlError>,
                 cli: CLIAccounts? = nil, keeper: (@Sendable () -> KeeperFacts)? = nil,
-                workingDirectory: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath),
-                codeRoot: URL = Home.url.appendingPathComponent("code")) {
+                workingDirectory: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)) {
         self.claude = claude; self.store = store; self.usage = usage; self.environment = environment
         self.now = now; self.status = status; self.requestSwitch = requestSwitch; self.cli = cli
-        self.keeper = keeper; self.workingDirectory = workingDirectory; self.codeRoot = codeRoot
+        self.keeper = keeper; self.workingDirectory = workingDirectory
     }
 }
 
@@ -479,10 +483,11 @@ public enum AgentCommand {
       switch <계정>        Claude 데스크톱과 Claude Code CLI를 그 계정으로 전환합니다. 계정은 이름, 이메일,
                            계정 ID 앞부분으로 적습니다.
       switch --best        한도에 닿지 않은 다른 계정 가운데 5H 사용률이 가장 낮은 계정으로 전환합니다.
-      rc list              RC 폴더 목록과 폴더마다 Remote Control 서버 상태, ~/code의 다른 저장소를 보입니다.
-      rc on <폴더>         폴더를 RC 폴더 목록에 넣습니다. rota가 그 폴더의 Remote Control 서버를 띄우고
-                           지킵니다. 폴더는 ~/code 아래 이름이나 경로로 적고, git 저장소여야 합니다.
-      rc off <폴더>        폴더를 RC 폴더 목록에서 빼고 rota가 띄운 서버를 멈춥니다.
+      rc list              RC 폴더 목록과 폴더마다 Remote Control 서버 상태를 보입니다.
+      rc on <폴더>         폴더를 켭니다. 목록에 없으면 넣습니다. rota가 그 폴더의 Remote Control 서버를 띄우고
+                           지킵니다. 새 폴더는 경로로 적고, git 저장소여야 합니다. 목록의 폴더는 이름으로도 됩니다.
+      rc off <폴더>        폴더를 끄고 rota가 띄운 서버를 멈춥니다. 폴더는 목록에 남습니다.
+      rc remove <폴더>     폴더를 목록에서 빼고 rota가 띄운 서버를 멈춥니다.
       auto on|off          이 맥의 자동 전환을 켜고 끕니다. 켜 두면 지금 계정의 5H나 WK가 100%일 때
                            CLI 로그인이 저장된 다음 순번 계정으로 스스로 넘어갑니다.
       help                 이 안내.

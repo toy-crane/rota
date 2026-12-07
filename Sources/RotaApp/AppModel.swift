@@ -53,7 +53,6 @@ final class AppModel {
     // rota-keeper (AppModel+Keeper.swift)
     var keeperState = KeeperState()
     var servers: [RCServerView] = []
-    var codeRepositories: [URL] = []
     var decision: AutoSwitchDecision = .off
     @ObservationIgnored var keeperTimer: Timer?
     @ObservationIgnored var sleepAssertion: UInt32 = 0
@@ -150,7 +149,6 @@ final class AppModel {
     }
 
     func settingsOpened() {
-        refreshCodeRepositories()
         launchAtLogin = SMAppService.mainApp.status == .enabled
         commandLineInstalled = CommandLineTool.state == .installed
         refreshCLI()
@@ -225,6 +223,10 @@ final class AppModel {
         case .rcOn, .rcOff:
             let error = setFolder(request.folder ?? "", on: request.action == .rcOn, showErrors: false)
             reply.send(.done(error: error))
+            return
+        case .rcRemove:
+            removeFolder(request.folder ?? "")
+            reply.send(.done(error: nil))
             return
         case .autoOn, .autoOff:
             setAutoSwitch(request.action == .autoOn)

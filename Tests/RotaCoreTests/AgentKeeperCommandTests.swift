@@ -25,9 +25,7 @@ struct AgentKeeperCommandTests {
     private func context(_ f: ClaudeFixture, _ k: KeeperFixture, _ app: AppStandIn, facts: KeeperFacts? = nil,
                          cli: CLIAccounts? = nil, now: Date = Date()) -> AgentContext {
         let supervisor = k.supervisor()
-        let keeperFacts = facts ?? KeeperFacts(folders: supervisor.views(), candidates: GitRepository.candidates(in: k.code)
-            .filter { path in !k.folders.all().contains { $0.path == Paths.canonical(path) } }, carried: [],
-                                               state: KeeperStore(file: k.app.keeper).load())
+        let keeperFacts = facts ?? KeeperFacts(folders: supervisor.views(), carried: [], state: KeeperStore(file: k.app.keeper).load())
         return AgentContext(claude: f.claude, store: f.store,
                             usage: UsageReader(cache: UsageCache(file: f.app.usageCache),
                                                client: UsageClient(protocolClasses: [UsageStub.self], userAgent: "test", key: { Data(count: 16) }),
@@ -35,7 +33,7 @@ struct AgentKeeperCommandTests {
                             environment: [:], now: { now },
                             status: { StatusFacts(claudeRunning: true, menuBarAppRunning: true, workingSessions: 0, syncPreview: "-") },
                             requestSwitch: { request, wait in app.requests.append((request, wait)); return app.answer },
-                            cli: cli, keeper: { keeperFacts }, workingDirectory: k.home, codeRoot: k.code)
+                            cli: cli, keeper: { keeperFacts }, workingDirectory: k.home)
     }
 
     /// The CLI signed out, with saved CLI sign-ins kept in memory.
@@ -51,18 +49,65 @@ struct AgentKeeperCommandTests {
         (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
     }
 
-    // Acceptance 17 (the command's part): `rota rc on dearly` asks the menu bar app to put ~/code/dearly on the list.
+    // Acceptance 17 (the command's part): `rota rc on <path>` asks the menu bar app to put the folder on the list.
     @Test func rcOnHandsTheFolderToTheMenuBarApp() async throws {
         let (f, k) = try setUp()
         let dearly = try k.repo("dearly")
         let app = AppStandIn()
 
-        let out = await AgentCommand.run(["rc", "on", "dearly"], context(f, k, app))
+        let out = await AgentCommand.run(["rc", "on", "code/dearly"], context(f, k, app))
 
         #expect(out.code == 0)
         #expect(app.requests.map(\.request) == [.rc(true, folder: dearly.path)])
         #expect(app.requests.first?.wait == true)
-        #expect(out.text.contains("dearly을(를) RC 폴더 목록에 넣었습니다"))
+        #expect(out.text.contains("dearly을(를) 켰습니다"))
+    }
+
+    // 2026-12-07: no fixed root. A bare name finds a listed folder, and is otherwise a path from where the command runs.
+    @Test func rcOnFindsAListedFolderByNameAndLooksUnderNoFixedRoot() async throws {
+        let (f, k) = try setUp()
+        let dearly = try k.repo("dearly")
+        try k.folders.add(dearly, home: k.home)
+        k.folders.turnOff(dearly.path)
+        let nexus = try k.repo("nexus")
+        let app = AppStandIn()
+
+        _ = await AgentCommand.run(["rc", "on", "dearly"], context(f, k, app))
+        _ = await AgentCommand.run(["rc", "on", "nexus"], context(f, k, app))
+
+        #expect(app.requests.map(\.request) == [.rc(true, folder: dearly.path),
+                                                .rc(true, folder: Paths.canonical(k.home.appendingPathComponent("nexus")))])
+        #expect(app.requests.last?.request.folder != nexus.path)
+    }
+
+    // Review: a new folder where the command runs wins over a listed folder with the same name.
+    @Test func rcOnPrefersAnExistingFolderOverAListedOneWithTheSameName() async throws {
+        let (f, k) = try setUp()
+        let listed = try k.repo("api")
+        try k.folders.add(listed, home: k.home)
+        let here = k.home.appendingPathComponent("api")
+        try FileManager.default.createDirectory(at: here.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        let app = AppStandIn()
+
+        _ = await AgentCommand.run(["rc", "on", "api"], context(f, k, app))
+
+        #expect(app.requests.map(\.request) == [.rc(true, folder: Paths.canonical(here))])
+    }
+
+    @Test func rcRemoveNeedsAFolderOnTheListAndHandsItToTheApp() async throws {
+        let (f, k) = try setUp()
+        let nexus = try k.repo("nexus")
+        try k.folders.add(nexus, home: k.home)
+        let app = AppStandIn()
+
+        let missing = await AgentCommand.run(["rc", "remove", "dearly"], context(f, k, app))
+        #expect(missing.code == 1)
+        #expect(app.requests.isEmpty)
+
+        let out = await AgentCommand.run(["rc", "remove", "nexus"], context(f, k, app))
+        #expect(out.code == 0)
+        #expect(app.requests.map(\.request) == [.rcRemove(folder: nexus.path)])
+        #expect(out.text.contains("nexus을(를) 목록에서 뺐습니다"))
     }
 
     @Test func rcOnShowsTheAppsReasonWhenTheFolderIsNotARepository() async throws {
@@ -93,26 +138,28 @@ struct AgentKeeperCommandTests {
         #expect(json(out.text)["result"] as? String == "done")
     }
 
-    // Acceptance 17: the list as `rota rc list` shows it, with each server's state and account.
-    @Test func rcListShowsEachFolderWithItsStateAndTheOtherRepositories() async throws {
+    // Acceptance 17: the list as `rota rc list` shows it, with each server's state and account, and folders that are off.
+    @Test func rcListShowsEachFolderWithItsState() async throws {
         let (f, k) = try setUp()
         let nexus = try k.repo("nexus")
         let dearly = try k.repo("dearly")
-        try k.repo("arrowly")
+        let arrowly = try k.repo("arrowly")
         let folders = [RCServerView(folder: RCFolder(path: nexus.path, addedAt: 1), state: .running, account: A),
-                       RCServerView(folder: RCFolder(path: dearly.path, addedAt: 2), state: .needsTrust)]
-        let facts = KeeperFacts(folders: folders, candidates: [k.code.appendingPathComponent("arrowly")], carried: [], state: KeeperState())
+                       RCServerView(folder: RCFolder(path: dearly.path, addedAt: 2), state: .needsTrust),
+                       RCServerView(folder: RCFolder(path: arrowly.path, addedAt: 3, isOn: false), state: .off)]
+        let facts = KeeperFacts(folders: folders, carried: [], state: KeeperState())
 
         let text = await AgentCommand.run(["rc", "list"], context(f, k, AppStandIn(), facts: facts)).text
         #expect(text.contains("nexus  실행 중 · Acme · alice"))
         #expect(text.contains("dearly  확인 필요 · 터미널에서 한 번 승인하면 시작됩니다"))
-        #expect(text.contains("~/code의 다른 저장소 1개: arrowly"))
+        #expect(text.contains("arrowly  꺼짐"))
+        #expect(!text.contains("~/code의"))
 
         let body = json(await AgentCommand.run(["rc", "list", "--json"], context(f, k, AppStandIn(), facts: facts)).text)
         let rows = body["folders"] as? [[String: Any]] ?? []
-        #expect(rows.map { $0["state"] as? String } == ["running", "needsTrust"])
+        #expect(rows.map { $0["state"] as? String } == ["running", "needsTrust", "off"])
         #expect((rows.first?["account"] as? [String: Any])?["accountId"] as? String == A)
-        #expect((body["otherRepositories"] as? [[String: Any]])?.first?["name"] as? String == "arrowly")
+        #expect(body["otherRepositories"] == nil)
     }
 
     @Test func autoOnAndOffAreHandedToTheApp() async throws {
@@ -138,7 +185,7 @@ struct AgentKeeperCommandTests {
         state.lastSwitch = AutoSwitchEvent(at: now.addingTimeInterval(-3600), from: C, to: A, reason: .session, carried: 2)
         let nexus = try k.repo("nexus")
         let facts = KeeperFacts(
-            folders: [RCServerView(folder: RCFolder(path: nexus.path, addedAt: 1), state: .running, account: A)], candidates: [],
+            folders: [RCServerView(folder: RCFolder(path: nexus.path, addedAt: 1), state: .running, account: A)],
             carried: [CarriedSession(sessionId: "11111111-1111-4111-8111-111111111111", folder: nexus.path + "/.claude/worktrees/bridge-cse_1",
                                      title: "Plan the memory layout", pid: 1, startTime: 1, launchedAt: now, account: A)],
             state: state)
@@ -199,5 +246,7 @@ struct AgentKeeperCommandTests {
         #expect(old.force)
         let new = try JSONDecoder().decode(ControlRequest.self, from: JSONEncoder().encode(ControlRequest.rc(true, folder: "/a")))
         #expect(new == .rc(true, folder: "/a"))
+        let remove = try JSONDecoder().decode(ControlRequest.self, from: JSONEncoder().encode(ControlRequest.rcRemove(folder: "/a")))
+        #expect(remove == .rcRemove(folder: "/a"))
     }
 }

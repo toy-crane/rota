@@ -19,18 +19,57 @@ struct RCFolderListTests {
         #expect(f.folders.all().map(\.name) == ["nexus"])
     }
 
-    @Test func theCandidatesAreTheRepositoriesDirectlyUnderCode() throws {
+    // 2026-12-07: the list starts empty, even with repositories around; nothing is filled in from a fixed folder.
+    @Test func theListStartsEmptyAndHoldsOnlyAddedFolders() throws {
         let f = try KeeperFixture()
-        try f.repo("dearly"); try f.repo("arrowly"); try f.folder("loose")
-        #expect(GitRepository.candidates(in: f.code).map(\.lastPathComponent) == ["arrowly", "dearly"])
+        try f.repo("dearly"); try f.repo("arrowly")
+        #expect(f.folders.all().isEmpty)
+        try f.folders.add(try f.repo("nexus"), home: f.home)
+        #expect(f.folders.all().map(\.name) == ["nexus"])
     }
 
-    @Test func aCommandNamesAFolderByNameUnderCodeOrByPath() throws {
+    // Off keeps a folder on the list; removing takes it off; adding it again turns it on.
+    @Test func turningOffKeepsAFolderAndRemovingTakesItOff() throws {
+        let f = try KeeperFixture()
+        let nexus = try f.repo("nexus"), dearly = try f.repo("dearly")
+        try f.folders.add(nexus, home: f.home)
+        try f.folders.add(dearly, home: f.home)
+
+        f.folders.turnOff(nexus.path)
+        #expect(f.folders.all().map(\.isOn) == [true, false])
+        #expect(f.folders.active().map(\.name) == ["dearly"])
+
+        try f.folders.add(nexus, home: f.home)
+        #expect(f.folders.all().map(\.isOn) == [true, true])
+
+        f.folders.remove(dearly.path)
+        #expect(f.folders.all().map(\.name) == ["nexus"])
+
+        // A listed folder that no longer passes the check can still be turned back on; its state says why.
+        f.folders.turnOff(nexus.path)
+        try FileManager.default.removeItem(at: nexus.appendingPathComponent(".git"))
+        try f.folders.add(nexus, home: f.home)
+        #expect(f.folders.active().map(\.name) == ["nexus"])
+    }
+
+    // Lists saved before folders could be off carry over, every folder on.
+    @Test func aListSavedBeforeFoldersCouldBeOffCarriesOverWithEveryFolderOn() throws {
+        let f = try KeeperFixture()
+        let nexus = try f.repo("nexus")
+        try writePrivate(Data(#"[{"path":"\#(nexus.path)","addedAt":1}]"#.utf8), to: f.folders.file)
+        #expect(f.folders.all() == [RCFolder(path: nexus.path, addedAt: 1, isOn: true)])
+    }
+
+    @Test func aCommandNamesAFolderByPathOrAListedFolderByName() throws {
         let f = try KeeperFixture()
         let dearly = try f.repo("dearly")
-        #expect(Paths.canonical(RCFolderQuery.resolve("dearly", codeRoot: f.code, workingDirectory: f.home, home: f.home)) == dearly.path)
-        #expect(Paths.canonical(RCFolderQuery.resolve("~/code/dearly", codeRoot: f.code, workingDirectory: f.root, home: f.home)) == dearly.path)
-        #expect(Paths.canonical(RCFolderQuery.resolve("./code/dearly", codeRoot: f.code, workingDirectory: f.home, home: f.home)) == dearly.path)
+        #expect(Paths.canonical(RCFolderQuery.resolve("~/code/dearly", workingDirectory: f.root, home: f.home)) == dearly.path)
+        #expect(Paths.canonical(RCFolderQuery.resolve("./code/dearly", workingDirectory: f.home, home: f.home)) == dearly.path)
+        #expect(Paths.canonical(RCFolderQuery.resolve(dearly.path, workingDirectory: f.root, home: f.home)) == dearly.path)
+        // A bare name is not looked for under any fixed folder.
+        #expect(Paths.canonical(RCFolderQuery.resolve("dearly", workingDirectory: f.home, home: f.home)) != dearly.path)
+        let listed = [RCFolder(path: dearly.path, addedAt: 1)]
+        #expect(RCFolderQuery.onList("dearly", listed, workingDirectory: f.home, home: f.home)?.path == dearly.path)
     }
 }
 
@@ -233,8 +272,29 @@ struct RemoteControlServerTests {
         supervisor.tick(now: now.addingTimeInterval(31))
         #expect(f.processes.signals.map(\.signal) == [SIGINT, SIGTERM, SIGKILL])
         supervisor.tick(now: now.addingTimeInterval(32))
-        #expect(supervisor.views().isEmpty)
+        #expect(supervisor.views().map(\.state) == [.off])
         #expect(supervisor.serverPids().isEmpty)
+        #expect(f.processes.launchCount == 1)
+        // Off stays off: no server is started for it later.
+        supervisor.tick(now: now.addingTimeInterval(120))
+        #expect(f.processes.launchCount == 1)
+    }
+
+    @Test func removingAFolderStopsItsServerAndTakesItOffTheList() throws {
+        let f = try KeeperFixture()
+        f.processes.signalsEnd = [SIGINT]
+        let nexus = try f.repo("nexus")
+        let supervisor = f.supervisor()
+        let now = Date()
+        try supervisor.turnOn(nexus, now: now)
+
+        supervisor.remove(nexus.path, now: now)
+        supervisor.tick(now: now.addingTimeInterval(1))
+        #expect(f.processes.signals.map(\.signal) == [SIGINT])
+        #expect(supervisor.views().isEmpty)
+        #expect(f.folders.all().isEmpty)
+        #expect(supervisor.serverPids().isEmpty)
+        supervisor.tick(now: now.addingTimeInterval(120))
         #expect(f.processes.launchCount == 1)
     }
 

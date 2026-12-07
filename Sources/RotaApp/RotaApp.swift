@@ -17,7 +17,7 @@ struct RotaApp: App {
             PanelView(state: model.panel, keeper: model.keeperPanel, update: model.updater.notice.version, batonRunning: model.batonRunning,
                       actions: PanelActions(select: model.select, setAutoSwitch: model.setAutoSwitch,
                                             setFolder: { model.setFolder($0, on: $1) }, chooseFolder: model.chooseFolder,
-                                            openSettings: model.openSettings, checkForUpdates: model.checkForUpdates, quit: model.quit))
+                                            removeFolder: model.removeFolder, openSettings: model.openSettings, checkForUpdates: model.checkForUpdates, quit: model.quit))
                 .onAppear { model.panelOpened() }
         } label: {
             MenuBarLabelView(model: model, openTab: { settingsTab = $0 })
@@ -37,7 +37,7 @@ struct RotaApp: App {
                             setLaunchAtLogin: model.setLaunchAtLogin, setMenuBarContent: model.setMenuBarContent,
                             installCommandLine: model.installCommandLine, checkForUpdates: model.checkForUpdates,
                             setAutoSwitch: model.setAutoSwitch, setFolder: { model.setFolder($0, on: $1) },
-                            chooseFolder: model.chooseFolder),
+                            chooseFolder: model.chooseFolder, removeFolder: model.removeFolder),
                          tab: $settingsTab)
                 .onAppear { model.settingsOpened() }
         }

@@ -6,6 +6,7 @@ struct PanelActions {
     var setAutoSwitch: (Bool) -> Void = { _ in }
     var setFolder: (String, Bool) -> Void = { _, _ in }
     var chooseFolder: () -> Void = {}
+    var removeFolder: (String) -> Void = { _ in }
     var openSettings: () -> Void = {}
     var checkForUpdates: () -> Void = {}
     var quit: () -> Void = {}
@@ -23,7 +24,6 @@ struct PanelView: View {
     var batonRunning = false
     var actions = PanelActions()
     @State var expanded = false
-    @State var foldersExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -54,7 +54,7 @@ struct PanelView: View {
                     .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 10)
                 PanelDivider()
             }
-            RemoteControlSection(keeper: keeper, expanded: $foldersExpanded, actions: actions)
+            RemoteControlSection(keeper: keeper, actions: actions)
             PanelDivider()
             if let update {
                 MenuRow(action: actions.checkForUpdates) {
@@ -313,21 +313,28 @@ let attentionYellow = Color(nsColor: NSColor(name: nil) { appearance in
     appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .systemYellow : NSColor(srgbRed: 0.72, green: 0.53, blue: 0.0, alpha: 1)
 })
 
-/// The Remote Control section: the folders that are on with their state and switch, then "다른 폴더 N개",
-/// which opens the other `~/code` repositories and "다른 폴더 선택…" (approved "펼쳤을 때").
+/// The Remote Control section: the folders the person added, each with its state and switch, then "폴더 추가…".
+/// Nothing is listed until the person adds a folder.
 private struct RemoteControlSection: View {
     let keeper: KeeperPanel
-    @Binding var expanded: Bool
     let actions: PanelActions
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader("Remote Control")
+            if keeper.folders.isEmpty {
+                Text("폴더가 없습니다.")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 4)
+            }
             ForEach(keeper.folders) { row in
                 HStack(alignment: .top, spacing: 10) {
                     FolderBadge()
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(row.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Text(row.name)
+                            .font(.system(size: 13, weight: row.isOn ? .semibold : .regular))
+                            .foregroundStyle(row.isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                            .lineLimit(1).truncationMode(.middle)
                         if let state = row.state {
                             Text(state)
                                 .font(.system(size: 11, weight: row.needsPerson ? .semibold : .regular))
@@ -338,48 +345,15 @@ private struct RemoteControlSection: View {
                         }
                     }
                     Spacer(minLength: 6)
-                    Toggle(row.name, isOn: Binding(get: { true }, set: { actions.setFolder(row.path, $0) }))
+                    Toggle(row.name, isOn: Binding(get: { row.isOn }, set: { actions.setFolder(row.path, $0) }))
                         .toggleStyle(.switch).controlSize(.mini).labelsHidden()
                 }
                 .padding(.horizontal, PanelMetrics.inset).padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .contextMenu { Button("목록에서 빼기") { actions.removeFolder(row.path) } }
                 .accessibilityElement(children: .combine)
             }
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() }
-            } label: {
-                HStack {
-                    Text(keeper.folders.isEmpty ? "폴더 \(keeper.otherFolders.count)개" : "다른 폴더 \(keeper.otherFolders.count)개")
-                        .font(.system(size: 13))
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                }
-                .padding(.horizontal, PanelMetrics.inset - PanelMetrics.highlightInset)
-                .frame(height: 26)
-                .contentShape(Rectangle())
-                .padding(.horizontal, PanelMetrics.highlightInset)
-            }
-            .buttonStyle(.plain)
-            if expanded {
-                let rows = ForEach(keeper.otherFolders) { row in
-                    HStack {
-                        Text(row.name).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
-                        Spacer(minLength: 6)
-                        Toggle(row.name, isOn: Binding(get: { false }, set: { actions.setFolder(row.path, $0) }))
-                            .toggleStyle(.switch).controlSize(.mini).labelsHidden()
-                    }
-                    .padding(.leading, PanelMetrics.inset + 34).padding(.trailing, PanelMetrics.inset)
-                    .frame(height: 26)
-                }
-                if keeper.otherFolders.count > 8 {
-                    ScrollView { VStack(spacing: 0) { rows } }.frame(height: 8 * 26)
-                } else {
-                    rows
-                }
-                MenuRow(action: actions.chooseFolder) { Text("다른 폴더 선택…") }
-                    .padding(.leading, 34)
-            }
+            MenuRow(action: actions.chooseFolder) { Text("폴더 추가…") }
         }
     }
 }

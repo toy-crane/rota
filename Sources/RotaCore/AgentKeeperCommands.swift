@@ -3,14 +3,12 @@ import Foundation
 /// What `status` and `rc list` report from rota-keeper, read from the files the menu bar app keeps.
 public struct KeeperFacts: Sendable {
     public var folders: [RCServerView]
-    /// The git repositories under `~/code` that are not on the list.
-    public var candidates: [URL]
     public var carried: [CarriedSession]
     public var state: KeeperState
     /// Conversations written in the last two minutes, which hold an automatic switch back.
     public var recentConversations: Int
-    public init(folders: [RCServerView], candidates: [URL], carried: [CarriedSession], state: KeeperState, recentConversations: Int = 0) {
-        self.folders = folders; self.candidates = candidates; self.carried = carried; self.state = state
+    public init(folders: [RCServerView], carried: [CarriedSession], state: KeeperState, recentConversations: Int = 0) {
+        self.folders = folders; self.carried = carried; self.state = state
         self.recentConversations = recentConversations
     }
 }
@@ -94,7 +92,7 @@ extension AgentCommand {
     }
 
     static func folderLines(_ folders: [RCServerView], names: [String: String]) -> [String] {
-        guard !folders.isEmpty else { return ["RC 폴더 목록: 비어 있습니다."] }
+        guard !folders.isEmpty else { return ["RC 폴더 목록: 비어 있습니다. `\(commandName) rc on <경로>`로 넣습니다."] }
         var lines = ["RC 폴더 \(folders.count)개:"]
         for view in folders {
             var line = "  \(view.folder.name)  \(view.state.text())"
@@ -119,31 +117,29 @@ extension AgentCommand {
         case "list":
             let names = displayNames(context.store.all())
             if options.json {
-                return json(["folders": facts.folders.map { folderJSON($0, names: names) },
-                             "otherRepositories": facts.candidates.map { ["name": $0.lastPathComponent, "path": $0.path] }],
-                            code: Exit.success)
+                return json(["folders": facts.folders.map { folderJSON($0, names: names) }], code: Exit.success)
             }
-            var lines = folderLines(facts.folders, names: names)
-            if !facts.candidates.isEmpty {
-                lines.append("~/code의 다른 저장소 \(facts.candidates.count)개: \(facts.candidates.map(\.lastPathComponent).joined(separator: ", "))")
-            }
-            return AgentOutput(text: lines.joined(separator: "\n"), code: Exit.success)
+            return AgentOutput(text: folderLines(facts.folders, names: names).joined(separator: "\n"), code: Exit.success)
         case "on":
-            guard !query.isEmpty else { return fail("켤 폴더를 적어 주세요. 예: `\(commandName) rc on dearly`", options) }
-            let folder = Paths.canonical(RCFolderQuery.resolve(query, codeRoot: context.codeRoot, workingDirectory: context.workingDirectory))
+            guard !query.isEmpty else { return fail("켤 폴더를 적어 주세요. 예: `\(commandName) rc on ~/code/dearly`", options) }
+            // A folder that exists where the query points wins over a listed folder of the same name.
+            let path = Paths.canonical(RCFolderQuery.resolve(query, workingDirectory: context.workingDirectory))
+            let listed = facts.folders.map(\.folder)
+            let folder = listed.contains(where: { $0.path == path }) || FileManager.default.fileExists(atPath: path)
+                ? path : RCFolderQuery.onList(query, listed, workingDirectory: context.workingDirectory)?.path ?? path
             let name = URL(fileURLWithPath: folder).lastPathComponent
             return await send(.rc(true, folder: folder), context, options, folder: folder,
-                              success: "\(name)을(를) RC 폴더 목록에 넣었습니다. 1분 안에 서버가 뜹니다. `\(commandName) rc list`로 상태를 볼 수 있습니다.")
-        case "off":
-            guard !query.isEmpty else { return fail("끌 폴더를 적어 주세요. 예: `\(commandName) rc off dearly`", options) }
-            guard let folder = RCFolderQuery.onList(query, facts.folders.map(\.folder), codeRoot: context.codeRoot,
-                                                    workingDirectory: context.workingDirectory) else {
+                              success: "\(name)을(를) 켰습니다. 1분 안에 서버가 뜹니다.")
+        case "off", "remove":
+            let remove = sub == "remove"
+            guard !query.isEmpty else { return fail("폴더를 적어 주세요. 예: `\(commandName) rc \(sub) dearly`", options) }
+            guard let folder = RCFolderQuery.onList(query, facts.folders.map(\.folder), workingDirectory: context.workingDirectory) else {
                 return fail("RC 폴더 목록에 \"\(query)\"이(가) 없습니다. `\(commandName) rc list`로 목록을 볼 수 있습니다.", options)
             }
-            return await send(.rc(false, folder: folder.path), context, options, folder: folder.path,
-                              success: "\(folder.name)을(를) RC 폴더 목록에서 뺐습니다. rota가 띄운 서버를 멈춥니다.")
+            return await send(remove ? .rcRemove(folder: folder.path) : .rc(false, folder: folder.path), context, options, folder: folder.path,
+                              success: remove ? "\(folder.name)을(를) 목록에서 뺐습니다." : "\(folder.name)을(를) 껐습니다.")
         default:
-            return fail("모르는 rc 명령입니다: \(sub). `\(commandName) rc list|on <폴더>|off <폴더>`를 쓰세요.", options)
+            return fail("모르는 rc 명령입니다: \(sub). `\(commandName) rc list|on <폴더>|off <폴더>|remove <폴더>`를 쓰세요.", options)
         }
     }
 

@@ -32,6 +32,7 @@ struct SettingsActions {
     var setAutoSwitch: (Bool) -> Void = { _ in }
     var setFolder: (String, Bool) -> Void = { _, _ in }
     var chooseFolder: () -> Void = {}
+    var removeFolder: (String) -> Void = { _ in }
 }
 
 /// The settings window ("rota 설정"): the General, Accounts and Remote Control tabs of the approved "설정 창".
@@ -245,10 +246,12 @@ private struct CLISignInBox: View {
     }
 }
 
-/// The folder list and the automatic switch's rules: what the panel shows, with room to read the rules.
+/// The automatic switch and the RC folder list: the folders the person added, with "폴더 추가…" and "빼기" as in the
+/// Accounts tab.
 private struct RemoteControlTab: View {
     let state: SettingsState
     let actions: SettingsActions
+    @State private var selection: String?
 
     var body: some View {
         Form {
@@ -258,27 +261,35 @@ private struct RemoteControlTab: View {
                     LabeledContent("다음 순번") { Text(state.nextName ?? "없음").foregroundStyle(.secondary) }
                 }
                 Text(AutoSwitchCopy.description)
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } header: { Text("자동 전환") }
 
             Section {
-                ForEach(state.keeper.folders + state.keeper.otherFolders) { row in
+                if state.keeper.folders.isEmpty {
+                    Text("폴더가 없습니다.").foregroundStyle(.secondary)
+                }
+                ForEach(state.keeper.folders) { row in
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.name)
-                            if let status = row.state {
-                                Text(row.hint.map { "\(status) · \($0)" } ?? status)
-                                    .font(.system(size: 11, weight: row.needsPerson ? .semibold : .regular))
-                                    .foregroundStyle(row.needsPerson ? AnyShapeStyle(attentionYellow) : AnyShapeStyle(.secondary))
-                            }
+                            Text(row.state.map { status in row.hint.map { "\(status) · \($0)" } ?? status } ?? "꺼짐")
+                                .font(.system(size: 11, weight: row.needsPerson ? .semibold : .regular))
+                                .foregroundStyle(row.needsPerson ? AnyShapeStyle(attentionYellow) : AnyShapeStyle(.secondary))
                         }
                         Spacer()
                         Toggle(row.name, isOn: Binding(get: { row.isOn }, set: { actions.setFolder(row.path, $0) }))
                             .toggleStyle(.switch).labelsHidden()
                     }
+                    .contentShape(Rectangle())
+                    .onTapGesture { selection = selection == row.id ? nil : row.id }
+                    .listRowBackground(selection == row.id ? Color.accentColor.opacity(0.18) : nil)
                 }
-                HStack {
-                    Button("다른 폴더 선택…", action: actions.chooseFolder)
+                HStack(spacing: 8) {
+                    Button("폴더 추가…", action: actions.chooseFolder)
+                    Button("빼기") {
+                        if let selection { actions.removeFolder(selection) }
+                    }
+                    .disabled(selection == nil)
                     Spacer()
                 }
                 Text("켜 둔 폴더마다 Remote Control 서버를 계속 띄워 둡니다.")
@@ -286,5 +297,8 @@ private struct RemoteControlTab: View {
             } header: { Text("RC 폴더") }
         }
         .formStyle(.grouped)
+        .onChange(of: state.keeper.folders) { _, folders in
+            if let selection, !folders.contains(where: { $0.id == selection }) { self.selection = nil }
+        }
     }
 }

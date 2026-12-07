@@ -34,10 +34,8 @@ enum LiveAgent {
     static func keeperFacts(paths: AppPaths, claude: ClaudePaths) -> KeeperFacts {
         let folders = RCFolderStore(file: paths.rcFolders)
         let table = LiveProcessTable()
-        let listed = Set(folders.all().map(\.path))
         return KeeperFacts(
             folders: RCSupervisor.readViews(folders: folders, stateFile: paths.rcServers, table: table),
-            candidates: GitRepository.candidates(in: Home.url.appendingPathComponent("code")).filter { !listed.contains(Paths.canonical($0)) },
             carried: CarryOver.readSessions(stateFile: paths.rcCarried, table: table),
             state: KeeperStore(file: paths.keeper).load(),
             recentConversations: RecentActivity.conversations(projects: claude.projects))

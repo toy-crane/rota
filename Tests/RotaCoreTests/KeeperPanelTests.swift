@@ -19,13 +19,13 @@ struct KeeperPanelTests {
     }
 
     private func panel(_ change: (inout KeeperState) -> Void = { _ in }, decision: AutoSwitchDecision = .belowLimit,
-                       next: String? = B, servers: [RCServerView] = [], candidates: [URL] = []) -> KeeperPanel {
+                       next: String? = B, servers: [RCServerView] = []) -> KeeperPanel {
         var state = KeeperState()
         state.autoSwitch = true
         change(&state)
         var calendar = Calendar.current
         calendar.timeZone = utc
-        return KeeperPanel.make(state: state, decision: decision, next: next, servers: servers, candidates: candidates,
+        return KeeperPanel.make(state: state, decision: decision, next: next, servers: servers,
                                 names: names, now: now, timeZone: utc)
     }
 
@@ -69,17 +69,21 @@ struct KeeperPanelTests {
     }
 
     // Acceptance 8: a folder waiting for a person is yellow with its hint, and the menu bar gets a dot.
-    @Test func foldersThatAreOnComeFirstWithTheirStateAndTheOtherRepositoriesBelow() throws {
+    // 2026-12-07: only folders the person added are listed; one that is off shows its switch and no state.
+    @Test func onlyAddedFoldersAreListedWithTheirStateOrOff() throws {
         let f = try KeeperFixture()
         let nexus = try f.repo("nexus"), dearly = try f.repo("dearly"), arrowly = try f.repo("arrowly")
-        let servers = [RCServerView(folder: RCFolder(path: dearly.path, addedAt: 2), state: .needsTrust),
+        try f.repo("ember")
+        let servers = [RCServerView(folder: RCFolder(path: arrowly.path, addedAt: 3, isOn: false), state: .off),
+                       RCServerView(folder: RCFolder(path: dearly.path, addedAt: 2), state: .needsTrust),
                        RCServerView(folder: RCFolder(path: nexus.path, addedAt: 1), state: .running)]
-        let p = panel(servers: servers, candidates: [arrowly, dearly, nexus])
-        #expect(p.folders.map(\.name) == ["dearly", "nexus"])
-        #expect(p.folders.map(\.state) == ["확인 필요", "실행 중"])
-        #expect(p.folders[0].needsPerson && p.folders[0].hint == "터미널에서 한 번 승인하면 시작됩니다")
-        #expect(p.otherFolders.map(\.name) == ["arrowly"])
+        let p = panel(servers: servers)
+        #expect(p.folders.map(\.name) == ["arrowly", "dearly", "nexus"])
+        #expect(p.folders.map(\.isOn) == [false, true, true])
+        #expect(p.folders.map(\.state) == [nil, "확인 필요", "실행 중"])
+        #expect(p.folders[1].needsPerson && p.folders[1].hint == "터미널에서 한 번 승인하면 시작됩니다")
         #expect(p.problem)
+        #expect(panel(servers: []).folders.isEmpty)
     }
 
     @Test func theNextAccountCarriesTheBadge() {
