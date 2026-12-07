@@ -123,8 +123,9 @@ extension AppModel {
         return failure
     }
 
-    /// `rota rc on <folder> --trust`: the person named the folder, so its trust goes into Claude Code's config before it
-    /// is turned on (docs/decisions/remote-control-servers.md). Returns why it failed, or what happened to the trust.
+    /// `rota rc on <folder> --trust` and "폴더 추가…": the person named or picked the folder, so its trust goes into
+    /// Claude Code's config before it is turned on (docs/decisions/remote-control-servers.md). Returns why it failed, or
+    /// what happened to the trust.
     func trustAndTurnOn(_ path: String) -> (error: String?, trust: FolderTrust?) {
         defer { keeperTick() }
         do {
@@ -141,7 +142,7 @@ extension AppModel {
         keeperTick()
     }
 
-    /// "폴더 추가…": any git repository the person picks.
+    /// "폴더 추가…": any git repository the person picks, trusted in Claude Code's config as `rota rc on --trust` does.
     func chooseFolder() {
         closePanel()
         NSApp.activate()
@@ -152,7 +153,9 @@ extension AppModel {
         panel.prompt = "추가"
         panel.message = "Remote Control을 켤 git 저장소를 고르세요."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        setFolder(url.path, on: true)
+        if let failure = trustAndTurnOn(url.path).error {
+            present(AlertContent(title: "폴더를 넣지 못했습니다", message: failure, buttons: ["확인"]))
+        }
     }
 
     /// Keeps the Mac from idle sleep while any folder is on.
