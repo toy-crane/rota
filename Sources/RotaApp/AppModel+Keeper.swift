@@ -108,6 +108,7 @@ extension AppModel {
     @discardableResult
     func setFolder(_ path: String, on: Bool, showErrors: Bool = true) -> String? {
         var failure: String?
+        if !on { pendingTrust[Paths.canonical(URL(fileURLWithPath: path))] = nil }
         if on {
             do { try keeper.supervisor.turnOn(URL(fileURLWithPath: path)) } catch {
                 failure = error.message
@@ -130,11 +131,18 @@ extension AppModel {
     func trustAndTurnOn(_ path: String, done: @escaping (_ error: String?, _ trust: FolderTrust?) -> Void) {
         let supervisor = keeper.supervisor
         let folder = URL(fileURLWithPath: path)
+        let key = Paths.canonical(folder), token = UUID()
+        pendingTrust[key] = token
         Task {
             let trusted = await Task.detached { () -> Result<FolderTrust, RCFolderError> in
                 Result { () throws(RCFolderError) in try supervisor.trust(folder, lockTimeout: 10) }
             }.value
             defer { keeperTick() }
+            guard pendingTrust[key] == token else {
+                done("켜기 전에 이 폴더를 끄거나 목록에서 빼서 켜지 않았습니다.", nil)
+                return
+            }
+            pendingTrust[key] = nil
             do throws(RCFolderError) {
                 let trust = try trusted.get()
                 _ = try keeper.supervisor.turnOn(folder)
@@ -148,6 +156,7 @@ extension AppModel {
     /// Takes a folder off the list and stops rota's server for it, as the settings window's "빼기", the panel row's
     /// "목록에서 빼기" and `rota rc remove` do.
     func removeFolder(_ path: String) {
+        pendingTrust[Paths.canonical(URL(fileURLWithPath: path))] = nil
         keeper.supervisor.remove(path)
         keeperTick()
     }

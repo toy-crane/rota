@@ -61,6 +61,8 @@ final class AppModel {
     @ObservationIgnored var noTargetNotified = false
     @ObservationIgnored var keeperTimer: Timer?
     @ObservationIgnored var sleepAssertion: UInt32 = 0
+    /// Folders whose trust is being written off the main thread, so a later off or remove wins over that turn-on.
+    @ObservationIgnored var pendingTrust: [String: UUID] = [:]
     @ObservationIgnored var pathMonitor: NWPathMonitor?
     @ObservationIgnored var networkWasDown = false
     @ObservationIgnored var wakeObserver: NSObjectProtocol?
