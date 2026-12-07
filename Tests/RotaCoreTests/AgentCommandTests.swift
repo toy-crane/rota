@@ -346,4 +346,16 @@ struct AgentCommandTests {
             #expect(out.text.contains(word), "help lacks \(word)")
         }
     }
+
+    // docs/specs/rota-agent-skill/spec.md acceptance 7: the help names --trust, the skill it installs, and what the
+    // skill leaves to the person.
+    @Test func helpExplainsTrustAndTheSkill() async throws {
+        let f = try threeAccounts()
+
+        let out = await AgentCommand.run(["help"], context(f, AppStandIn()))
+
+        for word in ["--trust", "~/.claude/skills/rota", "계정 추가와 삭제", "로그인과 로그아웃", "claude remote-control", "질문 화면"] {
+            #expect(out.text.contains(word), "help lacks \(word)")
+        }
+    }
 }
