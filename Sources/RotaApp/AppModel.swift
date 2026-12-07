@@ -61,6 +61,8 @@ final class AppModel {
     @ObservationIgnored var noTargetNotified = false
     @ObservationIgnored var keeperTimer: Timer?
     @ObservationIgnored var sleepAssertion: UInt32 = 0
+    /// Folders whose trust is being written off the main thread, so a later off or remove wins over that turn-on.
+    @ObservationIgnored var pendingTrust: [String: UUID] = [:]
     @ObservationIgnored var pathMonitor: NWPathMonitor?
     @ObservationIgnored var networkWasDown = false
     @ObservationIgnored var wakeObserver: NSObjectProtocol?
@@ -168,7 +170,7 @@ final class AppModel {
 
     func settingsOpened() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
-        commandLineInstalled = CommandLineTool.state == .installed
+        commandLineInstalled = CommandLineTool.isInstalled
         batonAccounts = BatonImport.accounts(.live).count
         refreshCLI()
     }
@@ -239,6 +241,9 @@ final class AppModel {
     private func handle(_ request: ControlRequest, _ reply: ControlReply) {
         switch request.action {
         case .switchAccount: break
+        case .rcOn where request.trust:
+            trustAndTurnOn(request.folder ?? "") { error, trust in reply.send(.done(error: error, trust: trust)) }
+            return
         case .rcOn, .rcOff:
             let error = setFolder(request.folder ?? "", on: request.action == .rcOn, showErrors: false)
             reply.send(.done(error: error))
@@ -436,9 +441,9 @@ final class AppModel {
     }
 
     func installCommandLine() {
+        defer { commandLineInstalled = CommandLineTool.isInstalled }
         do {
             try CommandLineTool.install()
-            commandLineInstalled = true
             show(Alerts.commandLineInstalled(onPath: CommandLineTool.isOnPath()))
         } catch {
             show(Alerts.commandLineFailed((error as? RotaError)?.message ?? error.localizedDescription))

@@ -58,15 +58,19 @@ public struct ControlRequest: Codable, Equatable, Sendable {
     public var insideDesktop: Bool
     /// For `rcOn`, `rcOff` and `rcRemove`: the folder's absolute path.
     public var folder: String?
+    /// For `rcOn`: write the folder's trust in Claude Code's config first (`--trust`).
+    public var trust: Bool
 
     public init(accountId: String, force: Bool = false, insideDesktop: Bool = false) {
         self.action = .switchAccount; self.accountId = accountId; self.force = force; self.insideDesktop = insideDesktop
+        self.trust = false
     }
 
-    public static func rc(_ on: Bool, folder: String) -> ControlRequest {
+    public static func rc(_ on: Bool, folder: String, trust: Bool = false) -> ControlRequest {
         var request = ControlRequest(accountId: "")
         request.action = on ? .rcOn : .rcOff
         request.folder = folder
+        request.trust = trust
         return request
     }
 
@@ -83,7 +87,7 @@ public struct ControlRequest: Codable, Equatable, Sendable {
         return request
     }
 
-    enum CodingKeys: String, CodingKey { case action, accountId, force, insideDesktop, folder }
+    enum CodingKeys: String, CodingKey { case action, accountId, force, insideDesktop, folder, trust }
 
     // A request without an action is a switch, as every request was before rota-keeper.
     public init(from decoder: Decoder) throws {
@@ -93,6 +97,7 @@ public struct ControlRequest: Codable, Equatable, Sendable {
         force = try values.decodeIfPresent(Bool.self, forKey: .force) ?? false
         insideDesktop = try values.decodeIfPresent(Bool.self, forKey: .insideDesktop) ?? false
         folder = try values.decodeIfPresent(String.self, forKey: .folder)
+        trust = try values.decodeIfPresent(Bool.self, forKey: .trust) ?? false
     }
 }
 
@@ -136,12 +141,16 @@ public struct ControlResponse: Codable, Equatable, Sendable {
     public var refusal: Refusal?
     /// For `done`: nil when Claude confirmed the target account.
     public var error: String?
-    public init(event: Event, refusal: Refusal? = nil, error: String? = nil) {
-        self.event = event; self.refusal = refusal; self.error = error
+    /// For `done` of `rc on --trust`: what happened to the folder's trust.
+    public var trust: FolderTrust?
+    public init(event: Event, refusal: Refusal? = nil, error: String? = nil, trust: FolderTrust? = nil) {
+        self.event = event; self.refusal = refusal; self.error = error; self.trust = trust
     }
     public static let accepted = ControlResponse(event: .accepted)
     public static func refused(_ refusal: Refusal) -> ControlResponse { ControlResponse(event: .refused, refusal: refusal) }
-    public static func done(error: String?) -> ControlResponse { ControlResponse(event: .done, error: error) }
+    public static func done(error: String?, trust: FolderTrust? = nil) -> ControlResponse {
+        ControlResponse(event: .done, error: error, trust: trust)
+    }
 }
 
 public enum ControlError: Error, Equatable, Sendable {
@@ -224,6 +233,7 @@ public enum AgentCommand {
             case "--best": options.best = true
             case "--no-wait": options.noWait = true
             case "--refresh": options.refresh = true
+            case "--trust": options.trust = true
             case "-h", "--help": words.insert("help", at: 0)
             default:
                 if argument.hasPrefix("--") { return fail("모르는 옵션입니다: \(argument). `\(commandName) help`를 실행해 보세요.", options) }
@@ -232,6 +242,9 @@ public enum AgentCommand {
         }
         let command = words.first ?? "help"
         let rest = words.dropFirst().joined(separator: " ")
+        if options.trust && !(command == "rc" && words.dropFirst().first == "on") {
+            return fail("--trust는 `\(commandName) rc on <폴더>`에만 붙일 수 있습니다.", options)
+        }
         switch command {
         case "help": return options.json ? json(["help": help], code: Exit.success) : AgentOutput(text: help, code: Exit.success)
         case "accounts": return accounts(context, options)
@@ -256,7 +269,7 @@ public enum AgentCommand {
         return !["-psn", "-NS", "-Apple"].contains { first.hasPrefix($0) }
     }
 
-    struct Options { var json = false, force = false, best = false, noWait = false, refresh = false }
+    struct Options { var json = false, force = false, best = false, noWait = false, refresh = false, trust = false }
 
     // MARK: commands
 
@@ -490,6 +503,9 @@ public enum AgentCommand {
       rc list              RC 폴더 목록과 폴더마다 Remote Control 서버 상태를 보입니다.
       rc on <폴더>         폴더를 켭니다. 목록에 없으면 넣습니다. rota가 그 폴더의 Remote Control 서버를 띄우고
                            지킵니다. 새 폴더는 경로로 적고, git 저장소여야 합니다. 목록의 폴더는 이름으로도 됩니다.
+      rc on <폴더> --trust 서버를 띄우기 전에 그 폴더의 폴더 신뢰를 Claude Code 설정(~/.claude.json)에 적어,
+                           처음 켜는 폴더도 "확인 필요"에 멈추지 않고 뜨게 합니다. Claude Code와 같은 잠금을
+                           지키고 그 폴더의 값 하나만 바꿉니다. 이미 신뢰한 폴더면 쓰지 않습니다.
       rc off <폴더>        폴더를 끄고 rota가 띄운 서버를 멈춥니다. 폴더는 목록에 남습니다.
       rc remove <폴더>     폴더를 목록에서 빼고 rota가 띄운 서버를 멈춥니다.
       auto on|off          이 맥의 자동 전환을 켜고 끕니다. 켜 두면 지금 계정의 5H나 WK가 100%일 때
@@ -500,6 +516,7 @@ public enum AgentCommand {
       --json               모든 명령의 출력을 기계가 읽는 JSON으로 냅니다.
       --force              2분 안에 Claude 세션이 일했거나 이 명령이 Claude 데스크톱 안에서 실행됐어도 전환합니다.
       --no-wait            결과를 기다리지 않고 메뉴 막대 앱이 전환을 받으면 바로 돌아옵니다.
+      --trust              rc on에만 붙습니다. 위의 `rc on <폴더> --trust`를 보세요.
 
     전환은 이렇게 합니다:
       메뉴 막대 앱이 합니다. 꺼져 있으면 먼저 켭니다. Claude를 닫고, Code 세션을 맞추고, 계정의 로그인을
@@ -514,6 +531,12 @@ public enum AgentCommand {
       2  거절             3  메뉴 막대 앱에 닿지 못했거나 켜지 못함
 
     전환, RC 폴더 목록, 자동 전환을 바꾸는 명령은 메뉴 막대 앱이 하고, 읽는 명령은 앱이 꺼져 있어도 됩니다.
+
+    에이전트용 스킬:
+      설정 창의 "명령줄 도구 설치"가 이 명령과 함께 Claude Code 스킬 ~/.claude/skills/rota를 깝니다. 스킬은
+      에이전트가 사람의 말을 이 명령으로 옮기게 합니다. 계정 추가와 삭제, 로그인과 로그아웃, 한도 초기화,
+      `claude remote-control`이나 tmux로 서버 띄우기, Claude Code의 질문 화면에 답하기, 로그인 정보 읽기는
+      하지 않고 설정 창이나 맥 앞에서 하라고 알립니다.
 
     계정 추가와 빼기는 설정 창에서 합니다. 어떤 출력에도 로그인 정보가 없습니다.
     """

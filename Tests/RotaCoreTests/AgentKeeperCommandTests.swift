@@ -63,6 +63,36 @@ struct AgentKeeperCommandTests {
         #expect(out.text.contains("dearly을(를) 켰습니다"))
     }
 
+    // rota-agent-skill: `--trust` asks the menu bar app to write the folder's trust first, and says what it did.
+    @Test func rcOnWithTrustAsksTheAppForTrustAndReportsIt() async throws {
+        let (f, k) = try setUp()
+        let dearly = try k.repo("dearly")
+        let app = AppStandIn()
+        app.answer = .success(.done(error: nil, trust: .written))
+
+        let out = await AgentCommand.run(["rc", "on", "code/dearly", "--trust", "--json"], context(f, k, app))
+
+        #expect(out.code == 0)
+        #expect(app.requests.map(\.request) == [.rc(true, folder: dearly.path, trust: true)])
+        #expect(json(out.text)["trust"] as? String == "written")
+
+        app.answer = .success(.done(error: nil, trust: .already))
+        let text = await AgentCommand.run(["rc", "on", "code/dearly", "--trust"], context(f, k, app)).text
+        #expect(text.contains("이미 신뢰"))
+    }
+
+    @Test func trustGoesOnlyWithRcOn() async throws {
+        let (f, k) = try setUp()
+        try k.repo("nexus")
+        let app = AppStandIn()
+        for args in [["rc", "off", "nexus", "--trust"], ["rc", "remove", "nexus", "--trust"], ["auto", "on", "--trust"], ["status", "--trust"]] {
+            let out = await AgentCommand.run(args, context(f, k, app))
+            #expect(out.code == AgentCommand.Exit.error, "\(args)")
+            #expect(out.text.contains("--trust"), "\(args)")
+        }
+        #expect(app.requests.isEmpty)
+    }
+
     // 2026-12-07: no fixed root. A bare name finds a listed folder, and is otherwise a path from where the command runs.
     @Test func rcOnFindsAListedFolderByNameAndLooksUnderNoFixedRoot() async throws {
         let (f, k) = try setUp()

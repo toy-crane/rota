@@ -202,7 +202,8 @@ public enum Alerts {
         case nil:
             message = "새 터미널이 `rota`를 찾지 못하면 셸 설정 파일(예: ~/.zshrc)에 아래 줄을 넣으세요.\n\nexport PATH=\"$HOME/.local/bin:$PATH\""
         }
-        return AlertContent(title: "명령줄 도구를 설치했습니다", message: message, buttons: ["확인"])
+        return AlertContent(title: "명령줄 도구를 설치했습니다",
+                            message: message + "\n\nClaude Code가 이 명령을 쓰는 법은 ~/.claude/skills/rota 스킬에 있습니다.", buttons: ["확인"])
     }
 
     public static func commandLineFailed(_ message: String) -> AlertContent {

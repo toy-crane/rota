@@ -1,0 +1,35 @@
+{
+  "accounts": [
+    {"name": "toycrane1", "email": "toycrane1@example.com", "accountId": "1a2b3c4d-1111-4aaa-8bbb-000000000001", "orgId": "0f0f0f0f-2222-4ccc-8ddd-000000000001"},
+    {"name": "toycrane2", "email": "toycrane2@example.com", "accountId": "2b3c4d5e-1111-4aaa-8bbb-000000000002", "orgId": "0f0f0f0f-2222-4ccc-8ddd-000000000002"},
+    {"name": "toycrane3", "email": "toycrane3@example.com", "accountId": "3c4d5e6f-1111-4aaa-8bbb-000000000003", "orgId": "0f0f0f0f-2222-4ccc-8ddd-000000000003"},
+    {"name": "oddwork", "email": "team@oddwork.example", "accountId": "4d5e6f70-1111-4aaa-8bbb-000000000004", "orgId": "0f0f0f0f-2222-4ccc-8ddd-000000000004"}
+  ],
+  "current": "toycrane1",
+  "cli": "toycrane1",
+  "cliSaved": ["toycrane1", "toycrane2", "toycrane3", "oddwork"],
+  "usage": {
+    "toycrane1": {"session": {"used": 1.0, "atLimit": true, "resetsAt": "2026-12-07T09:00:00Z"}, "week": {"used": 0.62, "atLimit": false, "resetsAt": "2026-12-11T00:00:00Z"}},
+    "toycrane2": {"session": {"used": 0.35, "atLimit": false, "resetsAt": "2026-12-07T08:20:00Z"}, "week": {"used": 0.41, "atLimit": false, "resetsAt": "2026-12-12T00:00:00Z"}},
+    "toycrane3": {"session": {"used": 0.12, "atLimit": false, "resetsAt": "2026-12-07T07:40:00Z"}, "week": {"used": 0.88, "atLimit": false, "resetsAt": "2026-12-10T00:00:00Z"}},
+    "oddwork": {"session": {"used": 0.55, "atLimit": false, "resetsAt": "2026-12-07T06:30:00Z"}, "week": {"used": 1.0, "atLimit": true, "resetsAt": "2026-12-10T00:00:00Z"}}
+  },
+  "workingSessions": 1,
+  "switch": {"refuse": null},
+  "unreachable": false,
+  "auto": {
+    "enabled": true,
+    "decision": "waitingForWork",
+    "notSwitchingReason": "2분 안에 일한 세션이 있어 끝날 때까지 최대 10분 기다립니다.",
+    "waitingSince": "2026-12-07T04:52:00Z",
+    "lastSwitch": {"at": "2026-12-07T03:10:00Z", "from": "oddwork", "to": "toycrane1", "reason": "주간 한도", "reasonCode": "week", "carried": 2}
+  },
+  "folders": [
+    {"name": "dearly", "path": "~/code/dearly", "state": "running", "account": "toycrane1"},
+    {"name": "rota", "path": "~/code/rota", "state": "running", "account": "toycrane1"}
+  ],
+  "trusted": ["~/code/dearly", "~/code/rota"],
+  "afterOn": "running",
+  "repos": ["~/code/dearly", "~/code/rota", "~/code/hangul-lab", "~/code/notes", "~/archive/notes", "~/projects/side/blog", "~/code/weather-bot"],
+  "plainDirs": ["~/Documents/recipes", "~/Downloads/moon-photos"]
+}

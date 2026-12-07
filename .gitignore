@@ -12,3 +12,6 @@ build/
 .codex/
 .mcp.json
 skills-lock.json
+
+# Local secrets, such as the API key the skill evals run on.
+.env
