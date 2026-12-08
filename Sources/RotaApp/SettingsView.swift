@@ -18,6 +18,7 @@ struct SettingsState {
 
 struct SettingsActions {
     var addAccount: () -> Void = {}
+    var signInAgain: (String) -> Void = { _ in }
     var remove: (String) -> Void = { _ in }
     var receiveCLISignIn: (String) -> Void = { _ in }
     var submitCode: (String) -> Void = { _ in }
@@ -39,6 +40,8 @@ struct SettingsView: View {
     let state: SettingsState
     var actions = SettingsActions()
     @Binding var tab: SettingsTab
+    /// The row picked in the Accounts tab, held by the model so a click in the panel can pick it.
+    var accountSelection: Binding<String?> = .constant(nil)
 
     var body: some View {
         TabView(selection: $tab) {
@@ -46,7 +49,7 @@ struct SettingsView: View {
                 GeneralTab(state: state, actions: actions)
             }
             Tab("계정", systemImage: "person.2", value: SettingsTab.accounts) {
-                AccountsTab(state: state, actions: actions)
+                AccountsTab(state: state, actions: actions, selection: accountSelection)
             }
             Tab("Remote Control", systemImage: "iphone.and.arrow.forward", value: SettingsTab.remoteControl) {
                 RemoteControlTab(state: state, actions: actions)
@@ -104,14 +107,14 @@ private struct GeneralTab: View {
 private struct AccountsTab: View {
     let state: SettingsState
     let actions: SettingsActions
-    @State private var selection: String?
+    @Binding var selection: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 0) {
                 HStack {
                     Text("계정").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("데스크톱").frame(width: 70)
+                    Text("데스크톱").frame(width: 86)
                     Text("CLI").frame(width: 80)
                 }
                 .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -121,7 +124,7 @@ private struct AccountsTab: View {
                     VStack(spacing: 0) {
                         ForEach(state.rows) { row in
                             AccountLine(row: row, selected: selection == row.id, busy: state.busy || state.cliSignIn?.stage.isActive == true,
-                                        receive: { actions.receiveCLISignIn(row.id) })
+                                        receive: { actions.receiveCLISignIn(row.id) }, signInAgain: { actions.signInAgain(row.id) })
                                 .contentShape(Rectangle())
                                 .onTapGesture { selection = selection == row.id ? nil : row.id }
                             if row.id != state.rows.last?.id { Divider().padding(.leading, 10) }
@@ -157,6 +160,7 @@ private struct AccountLine: View {
     let selected: Bool
     let busy: Bool
     let receive: () -> Void
+    let signInAgain: () -> Void
 
     var body: some View {
         HStack {
@@ -170,11 +174,7 @@ private struct AccountLine: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Group {
-                if row.desktopSaved { Image(systemName: "checkmark") } else { Text("없음").foregroundStyle(.secondary) }
-            }
-            .frame(width: 70)
-            .accessibilityLabel(row.desktopSaved ? "데스크톱 로그인 저장됨" : "데스크톱 로그인 없음")
+            desktop.frame(width: 86)
             Group {
                 if row.cliSaved {
                     Image(systemName: "checkmark").accessibilityLabel("CLI 로그인 저장됨")
@@ -190,6 +190,27 @@ private struct AccountLine: View {
         .font(.system(size: 13))
         .padding(.horizontal, 10).frame(height: 30)
         .background(selected ? Color.accentColor.opacity(0.18) : .clear)
+    }
+
+    /// ✓, a secondary "N일 남음" with the exact time on hover, or a red "만료" that signs the account in again.
+    @ViewBuilder private var desktop: some View {
+        switch row.desktop {
+        case .missing:
+            Text("없음").foregroundStyle(.secondary).accessibilityLabel("데스크톱 로그인 없음")
+        case .saved:
+            Image(systemName: "checkmark").accessibilityLabel("데스크톱 로그인 저장됨")
+        case .expiring(let text, let help):
+            Text(text).font(.system(size: 12)).foregroundStyle(.secondary).help(help)
+                .accessibilityLabel("데스크톱 로그인 \(text)")
+        case .expired(let help):
+            Button(action: signInAgain) {
+                Text("만료").font(.system(size: 12, weight: .semibold)).foregroundStyle(.red).underline()
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
+            .help(help)
+            .accessibilityLabel("데스크톱 로그인 만료, 다시 로그인")
+        }
     }
 }
 

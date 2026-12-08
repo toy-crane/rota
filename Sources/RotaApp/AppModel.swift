@@ -35,6 +35,10 @@ final class AppModel {
     private(set) var menuBarContent = MenuBarContent.load()
     /// Receiving one account's CLI sign-in, shown in the Accounts tab.
     private(set) var cliSignIn: CLISignInStatus?
+    /// The row picked in the Accounts tab; a click on an expired account in the panel picks it.
+    var selectedAccount: String?
+    /// The expiry notices already sent (docs/specs/login-expiry/spec.md).
+    @ObservationIgnored private let signInNotices: SignInNoticeStore
     private var addingSince: Date? { didSet { syncSpinner() } }
     private(set) var spinnerFrame = 0
     /// Opens the settings window; set by a view, which holds SwiftUI's `openWindow`.
@@ -68,7 +72,7 @@ final class AppModel {
     var panel: PanelState {
         PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
     }
-    var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSaved) }
+    var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSaved, now: now) }
     /// A switch, an account add, or an update about to quit the app: no new switch may start.
     var isBusy: Bool { phase != .idle || updater.isInstalling }
     var menuBar: MenuBarLabel {
@@ -84,6 +88,7 @@ final class AppModel {
         switcher = Switcher(claude: claude, paths: paths, store: store, app: LiveClaude(), cli: cli)
         client = UsageClient(userAgent: ClaudeKeychain.userAgent(claudeApp: LiveClaude.appURL), key: { try ClaudeKeychain.cookieKey() })
         usageCache = UsageCache(file: paths.usageCache)
+        signInNotices = SignInNoticeStore(file: paths.signInNotices)
         keeper = Self.makeKeeper(paths: paths, claude: claude, cli: cli, environment: launchEnvironment)
     }
 
@@ -141,6 +146,7 @@ final class AppModel {
         if let since = addingSince, now.timeIntervalSince(since) > 15 * 60 { phase = .idle; addingSince = nil; addingLogOffset = nil }
         accounts = store.all()
         usage = usage.filter { id, _ in accounts.contains { $0.accountId == id } }
+        notifySignInExpiry()
         refreshUsage(panelOpening: false)
         evaluateAutoSwitch()
     }
@@ -205,7 +211,14 @@ final class AppModel {
 
     func select(_ id: String) {
         guard !isBusy else { return }
-        let decision = SwitchDecision.onSelect(id, current: current, working: switcher.workingSessions())
+        let signIn = store.load(id).map { DesktopSignIn.state(of: $0, current: current?.account, now: Date()) } ?? .ok
+        // An expired account never quits Claude: the settings window opens on it, where "만료" signs in again.
+        if !signIn.isUsable {
+            selectedAccount = id
+            openSettings()
+            return
+        }
+        let decision = SwitchDecision.onSelect(id, current: current, working: switcher.workingSessions(), signIn: signIn)
         guard decision != .none else { return }
         closePanel()
         if case .confirm(let working) = decision {
@@ -237,8 +250,10 @@ final class AppModel {
             return
         }
         current = ClaudeLog.current(claude.log)
+        let target = store.load(request.accountId)
+        let signIn = target.map { DesktopSignIn.state(of: $0, current: current?.account, now: Date()) } ?? .ok
         if let refusal = SwitchGate.refusal(for: request, busy: isBusy, current: current?.account,
-                                            working: switcher.workingSessions(), isSaved: store.load(request.accountId) != nil) {
+                                            working: switcher.workingSessions(), isSaved: target != nil, signIn: signIn) {
             reply.send(.refused(refusal))
             return
         }
@@ -300,8 +315,19 @@ final class AppModel {
 
     // MARK: adding and removing (settings window)
 
+    /// "만료" in the Accounts tab: asks, then signs that account in again through the add flow. A saved sign-in clears
+    /// the expiry.
+    func signInAgain(_ id: String) {
+        guard !isBusy, cliSignIn?.stage.isActive != true else { return }
+        selectedAccount = id
+        guard show(Alerts.confirmSignInAgain(name(id), working: switcher.workingSessions())) == 0 else { return }
+        addAccount(signingInAgain: id)
+    }
+
     /// Step 1: Claude reopens signed out on this Mac only; the person signs in there.
-    func addAccount() {
+    func addAccount() { addAccount(signingInAgain: nil) }
+
+    private func addAccount(signingInAgain again: String?) {
         guard !isBusy else { return }
         cliSignIn = nil
         removedSignedIn = nil
@@ -315,7 +341,7 @@ final class AppModel {
                 present(AlertContent(title: "Claude를 로그아웃시키지 못했습니다", message: error.message, buttons: ["확인"]))
             } else {
                 addingSince = Date()
-                present(Alerts.addAccountReady)
+                present(again.map { Alerts.signInAgainReady(name($0)) } ?? Alerts.addAccountReady)
             }
             tick()
         }
@@ -385,6 +411,15 @@ final class AppModel {
         cliSaved.remove(id)
         usage[id] = nil
         tick()
+    }
+
+    /// Sends each expiring and expired notice once per account and expiry, remembered across launches.
+    private func notifySignInExpiry() {
+        let sent = signInNotices.load()
+        let due = SignInNotices.due(accounts: accounts, current: current?.account, now: now, sent: sent)
+        guard due.sent != sent else { return }
+        signInNotices.save(due.sent)
+        due.notices.forEach(notifier.post)
     }
 
     // MARK: settings

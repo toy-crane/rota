@@ -15,7 +15,7 @@ struct PanelActions {
 /// The menu bar panel, shaped like macOS's Wi-Fi menu (docs/specs/rota-ui-cleanup/prototype.html):
 /// the automatic switch, the signed-in account, the other accounts, the Remote Control folders, then "rota 설정…"
 /// and "rota 종료". It sits on the system's panel material; the system accent draws the bars, the switches and the
-/// current account, red only a reached limit, yellow only a folder waiting for a person.
+/// current account, red only a reached limit or an expired sign-in, yellow only a folder waiting for a person.
 struct PanelView: View {
     let state: PanelState
     var keeper = KeeperPanel.empty
@@ -196,10 +196,10 @@ private struct OtherAccountRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                NumberBadge(number: row.number, current: false, dimmed: row.isAtLimit)
+                NumberBadge(number: row.number, current: false, dimmed: row.isDimmed)
                 Text(row.name)
                     .font(.system(size: 13))
-                    .foregroundStyle(row.isAtLimit ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .foregroundStyle(row.isDimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimit(1).truncationMode(.tail)
                 if row.isCLI {
                     Text("CLI")
@@ -212,6 +212,8 @@ private struct OtherAccountRow: View {
                 Spacer(minLength: 6)
                 if row.isTarget {
                     ProgressView().controlSize(.small)
+                } else if row.loginExpired != nil {
+                    Text("로그인 만료").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.red).lineLimit(1)
                 } else {
                     usage
                 }
@@ -225,8 +227,9 @@ private struct OtherAccountRow: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .onHover { hovering = $0 }
-        .help(row.failureReason ?? "")
-        .accessibilityLabel("\(row.name), 5H \(row.session.percent), WK \(row.week.percent)\(row.isAtLimit ? ", 한도에 도달" : "")")
+        .help(row.loginExpired ?? row.failureReason ?? "")
+        .accessibilityLabel(row.loginExpired != nil ? "\(row.name), 로그인 만료"
+                            : "\(row.name), 5H \(row.session.percent), WK \(row.week.percent)\(row.isAtLimit ? ", 한도에 도달" : "")")
     }
 
     /// "8% · 34%": only a reached number turns red.

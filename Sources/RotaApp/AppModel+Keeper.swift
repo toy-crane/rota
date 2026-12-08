@@ -251,8 +251,13 @@ extension AppModel {
             notifier.post(Notices.autoSwitched(from: name(from), to: name(to)))
             return nil
         }
-        // A CLI that did not follow has no single fact to give; the title says enough.
-        notifier.post(Notices.autoSwitchFailed(result.error == nil ? nil : result.failure))
+        // A CLI that did not follow has no single fact to give; the title says enough. Claude not taking the saved
+        // sign-in says so, and that the account is skipped from now on.
+        if result.error != nil, DesktopSignIn.rejects(result.failure) {
+            notifier.post(Notices.autoSwitchRejected(name(to)))
+        } else {
+            notifier.post(Notices.autoSwitchFailed(result.error == nil ? nil : result.failure))
+        }
         // Claude Desktop is on the target only when its sign-in changed; then it goes back to where the CLI still is.
         let putBack = result.signInChanged && store.load(from) != nil
         keeperState = keeper.store.update {
