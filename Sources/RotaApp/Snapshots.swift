@@ -16,6 +16,16 @@ func renderSnapshots(to folder: URL) {
                                     cookies: signedIn ? [["name": .text("sessionKey")]] : []))
     }
     let three = [account(1, "toycrane1"), account(2, "toycrane2"), account(3, "toycrane3")]
+    // docs/specs/login-expiry/prototype.html: one sign-in runs out in 3 days, one ran out yesterday.
+    func expiring(_ account: SavedAccount, in seconds: TimeInterval) -> SavedAccount {
+        var account = account
+        account.savedAt = (now.timeIntervalSince1970 - 23 * 86_400) * 1000
+        let micro = Int64((now.timeIntervalSince1970 + seconds + 11_644_473_600) * 1_000_000)
+        account.signIn.cookies = [["name": .text("sessionKey"), "expires_utc": .integer(String(micro))]]
+        return account
+    }
+    let expiry = [expiring(account(9, "toycrane"), in: 3 * 86_400 + 3600), account(1, "toycrane1"), account(2, "toycrane2"),
+                  expiring(account(4, "toycrane4"), in: -86_400)]
     let five = [account(9, "toycrane")] + three + [account(4, "toycrane4")]
     func bucket(_ used: Double, _ after: TimeInterval?) -> Usage.Bucket { .init(used: used, resetsAt: after.map(now.addingTimeInterval)) }
     // Thursday 21:00 for the weekly resets, so the text reads like the prototype's "목 21:00".
@@ -45,6 +55,7 @@ func renderSnapshots(to folder: URL) {
         ("panel-switching", AnyView(PanelView(state: panel(usage, phase: .switching(accountId: id(2)))))),
         ("panel-cli-tag", AnyView(PanelView(state: panel(usage, cli: .account(Identity(account: id(2), org: org)))))),
         ("panel-update", AnyView(PanelView(state: panel(usage), update: "0.2.0"))),
+        ("panel-login-expired", AnyView(PanelView(state: panel(usage, accounts: expiry)))),
         ("panel-empty", AnyView(PanelView(state: PanelState.make(accounts: [], current: nil, usage: [:], phase: .idle, now: now)))),
     ]
     // rota-keeper, as docs/specs/rota-ui-cleanup/prototype.html draws it: the present only, no switch news.
@@ -89,6 +100,7 @@ func renderSnapshots(to folder: URL) {
 
     let rows = SettingsAccountRow.make(accounts: five, current: current, cliSaved: Set(five.map(\.accountId)).subtracting([id(4)]))
     let fourteen = five + (5..<14).map { account(10 + $0, "side-project-\($0)") }
+    let expiryRows = SettingsAccountRow.make(accounts: expiry, current: current, cliSaved: Set(expiry.map(\.accountId)), now: now)
     let manyRows = SettingsAccountRow.make(accounts: fourteen, current: current, cliSaved: Set(fourteen.map(\.accountId)))
     let waiting = CLISignInStatus(accountId: id(4), accountName: "ODD · toycrane4", email: "toycrane4@example.com",
                                   stage: .waiting(url: URL(string: "https://claude.com/cai/oauth/authorize?code=true&login_hint=toycrane4%40example.com")!))
@@ -96,6 +108,7 @@ func renderSnapshots(to folder: URL) {
         ("settings-accounts", .accounts, SettingsState(rows: rows, version: "0.1.0", canCheckForUpdates: true)),
         ("settings-accounts-cli-sign-in", .accounts, SettingsState(rows: rows, cliSignIn: waiting, version: "0.1.0")),
         ("settings-general", .general, SettingsState(rows: rows, commandLineInstalled: true, version: "0.1.0", canCheckForUpdates: true)),
+        ("settings-accounts-login-expiry", .accounts, SettingsState(rows: expiryRows, version: "0.1.0")),
         ("settings-accounts-many", .accounts, SettingsState(rows: manyRows, version: "0.1.0")),
         ("settings-accounts-empty", .accounts, SettingsState(rows: [], version: "0.1.0")),
         ("settings-general-no-cli", .general, SettingsState(rows: rows, commandLineInstalled: false, version: "0.1.0", canCheckForUpdates: true)),
