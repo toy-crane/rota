@@ -37,6 +37,22 @@ public enum Notices {
         Notice(title: "\(shortName(name)) CLI 전환 실패", opens: .accounts)
     }
 
+    /// A saved Desktop sign-in runs out within 7 days. Unlike the switch notices, the title keeps the full name.
+    public static func signInExpiring(_ name: String, daysLeft: Int, lastSaved: Date, timeZone: TimeZone = .current) -> Notice {
+        Notice(title: daysLeft == 0 ? "\(name) 로그인이 오늘 만료됩니다" : "\(name) 로그인이 \(daysLeft)일 뒤 만료됩니다",
+               body: "\(UsageText.day(lastSaved, timeZone: timeZone)) 뒤로 이 계정을 쓰지 않았습니다.", opens: .accounts)
+    }
+
+    public static func signInExpired(_ name: String) -> Notice {
+        Notice(title: "\(name) 로그인이 만료됐습니다", body: "다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.", opens: .accounts)
+    }
+
+    /// An automatic switch failed because Claude did not take the target's saved sign-in.
+    public static func autoSwitchRejected(_ name: String) -> Notice {
+        Notice(title: "자동 전환하지 못했습니다",
+               body: "Claude가 \(name) 로그인을 받지 않았습니다. 다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.", opens: .accounts)
+    }
+
     /// Every account but the signed-in one was read at its 5H or WK limit: the only case "넘어갈 계정이 없습니다"
     /// gives a reason.
     public static func allAtLimit(accounts: [SavedAccount], current: String?, usage: [String: UsageReading]) -> Bool {

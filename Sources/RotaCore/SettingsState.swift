@@ -10,19 +10,54 @@ public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
     public let desktopSaved: Bool
     /// A CLI sign-in is saved; without one the CLI column reads "로그인 필요".
     public let cliSaved: Bool
+    /// The Desktop column: ✓, "N일 남음", or a red "만료" that signs in again.
+    public var desktop: DesktopCell = .saved
 
-    public init(id: String, name: String, isCurrent: Bool, desktopSaved: Bool, cliSaved: Bool) {
+    public init(id: String, name: String, isCurrent: Bool, desktopSaved: Bool, cliSaved: Bool, desktop: DesktopCell? = nil) {
         self.id = id; self.name = name; self.isCurrent = isCurrent; self.desktopSaved = desktopSaved; self.cliSaved = cliSaved
+        self.desktop = desktop ?? (desktopSaved ? .saved : .missing)
     }
 
     /// The Accounts tab's rows, in the panel's name order.
-    public static func make(accounts: [SavedAccount], current: Identity?, cliSaved: Set<String>) -> [SettingsAccountRow] {
+    public static func make(accounts: [SavedAccount], current: Identity?, cliSaved: Set<String>, now: Date = Date(),
+                            timeZone: TimeZone = .current) -> [SettingsAccountRow] {
         let names = displayNames(accounts)
         return sortedByName(accounts).map {
-            SettingsAccountRow(id: $0.accountId, name: names[$0.accountId] ?? $0.accountId, isCurrent: $0.accountId == current?.account,
-                               desktopSaved: $0.signIn.hasTokens && $0.signIn.hasSessionKey, cliSaved: cliSaved.contains($0.accountId))
+            let saved = $0.signIn.hasTokens && $0.signIn.hasSessionKey
+            let state = DesktopSignIn.state(of: $0, current: current?.account, now: now)
+            return SettingsAccountRow(id: $0.accountId, name: names[$0.accountId] ?? $0.accountId, isCurrent: $0.accountId == current?.account,
+                                      desktopSaved: saved, cliSaved: cliSaved.contains($0.accountId),
+                                      desktop: saved ? DesktopCell.make(state, lastSaved: Date(timeIntervalSince1970: $0.savedAt / 1000),
+                                                                         timeZone: timeZone) : .missing)
         }
     }
+}
+
+/// The settings window's Desktop column for one account (docs/specs/login-expiry/spec.md).
+public enum DesktopCell: Equatable, Sendable {
+    /// No complete Desktop sign-in is saved: "없음".
+    case missing
+    /// ✓
+    case saved
+    /// "3일 남음" or "오늘까지", secondary; `help` gives the exact time.
+    case expiring(text: String, help: String)
+    /// A red "만료" that asks to sign in again.
+    case expired(help: String)
+
+    public static func make(_ state: DesktopSignInState, lastSaved: Date, timeZone: TimeZone = .current) -> DesktopCell {
+        switch state {
+        case .ok: return .saved
+        case .expiring(let at, let days):
+            return .expiring(text: days == 0 ? "오늘까지" : "\(days)일 남음",
+                             help: "\(UsageText.format(at, "M월 d일 HH:mm", timeZone: timeZone))에 만료됩니다. \(UsageText.day(lastSaved, timeZone: timeZone)) 뒤로 쓰지 않았습니다.")
+        case .expired(let at):
+            return .expired(help: "\(UsageText.day(at, timeZone: timeZone))에 만료됐습니다. 누르면 다시 로그인합니다.")
+        case .rejected(let at):
+            return .expired(help: "\(UsageText.day(at, timeZone: timeZone))에 Claude가 이 로그인을 받지 않았습니다. 누르면 다시 로그인합니다.")
+        }
+    }
+
+    public var isExpired: Bool { if case .expired = self { true } else { false } }
 }
 
 /// Where receiving one account's CLI sign-in stands (settings window, Accounts tab).

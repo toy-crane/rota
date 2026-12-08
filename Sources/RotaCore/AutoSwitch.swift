@@ -82,11 +82,11 @@ public struct UsageReading: Equatable, Sendable {
 
 /// The account the automatic switch would pick next (다음 순번).
 public enum NextInLine {
-    /// Another account with a saved CLI sign-in, known usage, and neither 5H nor WK at 100%: the lowest 5H, then
-    /// the lowest WK, then the account's place in the list.
+    /// Another account with a saved CLI sign-in, a Desktop sign-in that has not expired, known usage, and neither 5H
+    /// nor WK at 100%: the lowest 5H, then the lowest WK, then the account's place in the list.
     public static func pick(from accounts: [SavedAccount], current: String?, usage: [String: UsageReading],
-                            cliSaved: Set<String>) -> SavedAccount? {
-        accounts.enumerated()
+                            cliSaved: Set<String>, now: Date) -> SavedAccount? {
+        DesktopSignIn.usable(accounts, current: current, now: now).enumerated()
             .filter { $0.element.accountId != current && cliSaved.contains($0.element.accountId) }
             .compactMap { index, account -> (Int, SavedAccount, Usage)? in
                 guard let value = usage[account.accountId]?.usage, value.session != nil || value.week != nil,
@@ -124,7 +124,7 @@ public enum AutoSwitchDecision: Equatable, Sendable {
         case .usageUnknown: return "지금 계정의 사용량을 2분 안에 읽지 못해 기다립니다."
         case .belowLimit: return "지금 계정이 5H와 WK 한도에 닿지 않았습니다."
         case .noTarget(let reason):
-            return "지금 계정이 \(reason.text)에 닿았지만 다른 계정이 모두 한도에 닿았거나 CLI 로그인이 없어 전환하지 않습니다."
+            return "지금 계정이 \(reason.text)에 닿았지만 다른 계정이 모두 한도에 닿았거나 로그인이 만료됐거나 CLI 로그인이 없어 전환하지 않습니다."
         case .waiting(let target, let reason, _, let deadline):
             return "지금 계정이 \(reason.text)에 닿았습니다. 2분 안에 일한 세션이 있어 \(names[target] ?? target) 계정으로 넘어가기 전에 기다립니다(늦어도 \(UsageText.format(deadline, "HH:mm", timeZone: timeZone)))."
         case .switchNow: return nil
@@ -177,7 +177,7 @@ public struct AutoSwitchRules: Sendable {
         if reading.usage.session?.isAtLimit == true { reason = .session }
         else if reading.usage.week?.isAtLimit == true { reason = .week }
         else { return .belowLimit }
-        guard let target = NextInLine.pick(from: accounts, current: current, usage: usage, cliSaved: cliSaved) else {
+        guard let target = NextInLine.pick(from: accounts, current: current, usage: usage, cliSaved: cliSaved, now: now) else {
             return .noTarget(reason: reason)
         }
         let since = state.waitingSince ?? now
