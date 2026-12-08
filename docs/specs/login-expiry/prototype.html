@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>rota 로그인 만료 알림 프로토타입</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* rota has no token file; these are the macOS system values the SwiftUI views draw with
+     (panel material, window background, system accent, systemRed, rota's attentionYellow).
+     Font: the SF system stack stands in for the system font. */
+  :root {
+    --background: #dfe3e8;
+    --surface: #ffffff;
+    --foreground: #1d1d1f;
+    --muted: rgba(0,0,0,.5);
+    --line: rgba(0,0,0,.1);
+    --accent: #007aff;
+    --radius: 6px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", system-ui, sans-serif;
+    --panel: rgba(246,246,246,.94);
+    --window: #ececec;
+    --group: #ffffff;
+    --hover: rgba(0,0,0,.08);
+    --accent-soft: rgba(0,122,255,.16);
+    --red: #ff3b30;
+    --attention: #b88700;
+    --track: rgba(0,0,0,.1);
+    --switch-off: #e2e2e2;
+    --button: #ffffff;
+    --menubar: rgba(240,240,240,.85);
+  }
+  .sh-theme-dark {
+    --background: #1c2230;
+    --surface: #2c2c2e;
+    --foreground: #f5f5f7;
+    --muted: rgba(255,255,255,.55);
+    --line: rgba(255,255,255,.12);
+    --accent: #0a84ff;
+    --panel: rgba(40,40,42,.95);
+    --window: #2a2a2c;
+    --group: #333335;
+    --hover: rgba(255,255,255,.1);
+    --accent-soft: rgba(10,132,255,.22);
+    --red: #ff453a;
+    --attention: #ffd60a;
+    --track: rgba(255,255,255,.14);
+    --switch-off: #48484a;
+    --button: #4a4a4c;
+    --menubar: rgba(30,30,32,.85);
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+  /* ── product ── */
+  section[data-screen] { overflow-x: auto; }
+  .desk { position: relative; min-height: 640px; min-width: 560px; border-radius: 10px; overflow: hidden;
+          background: var(--background); font-size: 13px; color: var(--foreground); }
+  .menubar { height: 26px; display: flex; justify-content: flex-end; align-items: center; gap: 14px;
+             padding: 0 14px; background: var(--menubar); font-size: 13px; }
+  .mb-item { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 4px; font-variant-numeric: tabular-nums; position: relative; }
+  .mb-item.open { background: var(--hover); }
+  .mb-item .dot { position: absolute; top: 2px; left: 16px; width: 6px; height: 6px; border-radius: 50%; background: var(--foreground); box-shadow: 0 0 0 1.5px var(--menubar); }
+  .mb-item.dim span { opacity: .45 }
+  .mb-other { color: var(--muted) }
+  .panel { position: absolute; top: 32px; right: 70px; width: 300px; padding: 5px 0;
+           background: var(--panel); border-radius: 12px; border: .5px solid var(--line);
+           box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+  .p-sec { font-size: 11px; font-weight: 600; color: var(--muted); padding: 7px 14px 3px; }
+  .p-div { height: .5px; background: var(--line); margin: 5px 14px; }
+  .p-auto { padding: 7px 14px 2px; }
+  .p-auto .head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+  .p-line { font-size: 11px; color: var(--muted); line-height: 1.45; }
+  .p-line.em { font-weight: 600; color: var(--foreground); }
+  .row { display: flex; align-items: center; gap: 10px; margin: 0 5px; padding: 0 9px; border-radius: 6px; cursor: default; }
+  .row.hov:hover { background: var(--hover); }
+  .row.off { opacity: .45; pointer-events: none; }
+  .badge { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none;
+           font-size: 11px; color: var(--muted); border: .75px solid color-mix(in srgb, var(--muted) 80%, transparent); }
+  .badge.cur { border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--foreground); font-weight: 600; }
+  .badge.dim { opacity: .6 }
+  .cur-row { align-items: flex-start; padding-top: 6px; padding-bottom: 6px; }
+  .cur-body { flex: 1; min-width: 0; }
+  .cur-name { display: flex; justify-content: space-between; font-weight: 600; }
+  .chev { color: var(--muted); font-size: 10px; transition: transform .15s; }
+  .open .chev { transform: rotate(90deg); }
+  .meters { display: flex; gap: 14px; margin-top: 6px; }
+  .meter { flex: 1; }
+  .bar { height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); min-width: 4px; }
+  .bar i.red { background: var(--red); }
+  .m-text { font-size: 11px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .red-t { color: var(--red) !important; }
+  .extra { font-size: 11px; margin-top: 6px; line-height: 1.6; display: none; }
+  .open .extra { display: block; }
+  .oth { height: 32px; }
+  .oth .nm { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .oth .nm.lim { color: var(--muted); }
+  .oth .use { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pill { font-size: 10.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 1px 7px; border-radius: 99px; flex: none; }
+  .pill-o { font-size: 9.5px; font-weight: 600; color: var(--muted); border: .75px solid var(--muted); padding: 0 5px; border-radius: 99px; flex: none; }
+  .spin { width: 14px; height: 14px; margin-left: auto; border-radius: 50%; border: 2px solid var(--track); border-top-color: var(--muted); animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg) } }
+  .fold { display: flex; gap: 10px; align-items: flex-start; padding: 4px 14px; }
+  .fbadge { width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; font-size: 12px; }
+  .fbody { flex: 1; min-width: 0; }
+  .fname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fname.offn { font-weight: 400; color: var(--muted); }
+  .fstate { font-size: 11px; color: var(--muted); }
+  .fstate.att { color: var(--attention); font-weight: 600; }
+  .menu-row { height: 24px; display: flex; align-items: center; margin: 0 5px; padding: 0 9px; border-radius: 5px; }
+  .menu-row:hover { background: var(--hover); }
+  .empty-note { font-size: 12px; color: var(--muted); padding: 10px 14px; }
+  /* tooltips stand in for the system help tags (.help) */
+  [data-tip] { position: relative; }
+  [data-tip]:hover::after { content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 4px); z-index: 5;
+    width: max-content; max-width: 240px; padding: 4px 7px; font-size: 11px; font-weight: 400; line-height: 1.4; color: var(--foreground);
+    background: var(--surface); border: .5px solid var(--line); border-radius: 5px; box-shadow: 0 3px 10px rgba(0,0,0,.15); white-space: normal; }
+  /* switch */
+  .sw { width: 26px; height: 15px; border-radius: 99px; background: var(--switch-off); position: relative; flex: none; cursor: pointer; transition: background .15s; }
+  .sw::after { content: ""; position: absolute; top: 1.5px; left: 1.5px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+  .sw.on { background: var(--accent); }
+  .sw.on::after { transform: translateX(11px); }
+  .sw.big { width: 32px; height: 19px; } .sw.big::after { width: 16px; height: 16px; } .sw.big.on::after { transform: translateX(13px); }
+  /* settings window: one fixed size for every tab */
+  .win { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); width: 480px; height: 520px;
+         display: flex; flex-direction: column; background: var(--window); border-radius: 12px; border: .5px solid var(--line);
+         box-shadow: 0 14px 40px rgba(0,0,0,.22); overflow: hidden; }
+  .titlebar { height: 52px; flex: none; display: flex; align-items: center; justify-content: center; position: relative; }
+  .lights { position: absolute; left: 14px; display: flex; gap: 8px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: var(--track); }
+  .tabs { display: flex; background: var(--hover); border-radius: 99px; padding: 2px; gap: 2px; }
+  .tabs a { padding: 4px 14px; border-radius: 99px; color: var(--foreground); text-decoration: none; font-size: 12.5px; }
+  .tabs a.on { background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .wbody { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 20px 20px; gap: 10px; }
+  .group { background: var(--group); border-radius: 10px; border: .5px solid var(--line); }
+  .grow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; min-height: 38px; }
+  .grow + .grow { border-top: .5px solid var(--line); }
+  .ghead { font-size: 13px; font-weight: 600; padding: 4px 4px 0; }
+  .sub { color: var(--muted); }
+  .btn { font: inherit; font-size: 13px; color: var(--foreground); background: var(--button); border: .5px solid var(--line); border-radius: 6px; padding: 3px 12px; box-shadow: 0 .5px 1px rgba(0,0,0,.12); cursor: pointer; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.def { background: var(--accent); color: #fff; border-color: transparent; }
+  .radio { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .radio label { display: flex; gap: 6px; align-items: center; }
+  .scroll { overflow-y: auto; min-height: 0; }
+  .table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .thead { display: flex; padding: 6px 10px; font-size: 11px; color: var(--muted); border-bottom: .5px solid var(--line); flex: none; }
+  .tr { display: flex; align-items: center; height: 30px; padding: 0 10px; cursor: default; }
+  .tr + .tr { border-top: .5px solid var(--line); }
+  .tr.sel { background: var(--accent-soft); }
+  .c1 { flex: 1; display: flex; gap: 6px; align-items: center; min-width: 0; } .c2 { width: 70px; text-align: center; } .c3 { width: 80px; text-align: center; }
+  .link { color: var(--accent); font-size: 11px; font-weight: 600; cursor: pointer; }
+  .brow { display: flex; gap: 8px; flex: none; }
+  .clibox { flex: none; padding: 12px; font-size: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .clibox input { font: inherit; flex: 1; padding: 3px 6px; border-radius: 5px; border: .5px solid var(--line); background: var(--surface); color: var(--foreground); }
+  .frow { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px 12px; }
+  .frow + .frow { border-top: .5px solid var(--line); }
+  .frow.sel { background: var(--accent-soft); }
+  /* alerts */
+  .scrim { position: absolute; inset: 26px 0 0 0; background: rgba(0,0,0,.18); display: grid; place-items: start center; padding-top: 90px; }
+  .alert { width: 260px; padding: 18px 16px 14px; border-radius: 14px; background: var(--panel); border: .5px solid var(--line);
+           box-shadow: 0 14px 40px rgba(0,0,0,.25); text-align: center; }
+  .alert .icon { width: 56px; height: 56px; margin: 0 auto 10px; border-radius: 13px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 26px; }
+  .alert h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+  .alert p { margin: 0 0 14px; font-size: 11px; line-height: 1.45; }
+  .alert .ab { display: flex; flex-direction: column; gap: 6px; }
+  .alert .ab .btn { width: 100%; padding: 5px 0; }
+  .toast { position: absolute; top: 36px; right: 12px; width: 344px; display: flex; gap: 10px; align-items: flex-start; padding: 12px;
+           background: var(--panel); border: .5px solid var(--line); border-radius: 18px; box-shadow: 0 8px 26px rgba(0,0,0,.18); }
+  .t-icon { width: 32px; height: 32px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+  .t-body { flex: 1; min-width: 0; }
+  .t-app { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+  .t-title { font-size: 13px; font-weight: 600; margin-top: 1px; }
+  .t-text { font-size: 12px; line-height: 1.4; margin-top: 1px; }
+  .t-btns { display: flex; flex-direction: column; gap: 6px; align-self: center; }
+  .t-btns .btn { font-size: 12px; white-space: nowrap; }
+  /* login expiry */
+  .oth .exp { margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--red); white-space: nowrap; }
+  .oth.expired .nm { color: var(--muted); }
+  .c2 { width: 86px; }
+  .c2 .warn { color: var(--red); font-weight: 600; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .c2 .soon { color: var(--muted); font-size: 12px; }
+  .toast { cursor: pointer; }
+  .nc-hint { position: absolute; top: 140px; right: 12px; width: 344px; font-size: 11px; color: var(--muted); text-align: center; }
+  .term { margin: 40px auto 0; width: 600px; border-radius: 10px; overflow: hidden; border: .5px solid var(--line);
+          box-shadow: 0 14px 40px rgba(0,0,0,.22); background: #1e1e1e; color: #e6e6e6; }
+  .term .tbar { height: 28px; background: #2d2d2d; display: flex; align-items: center; justify-content: center; position: relative; font-size: 12px; color: #9a9a9a; }
+  .term .tbar .lights { left: 10px; }
+  .term pre { margin: 0; padding: 14px 16px 18px; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+  .term .p { color: #7ee787; } .term .d { color: #8b949e; } .term .r { color: #ff7b72; } .term .y { color: #d2a8ff; }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+  <section data-screen="notices" data-title="macOS 알림" data-states="로그인 만료,자동 전환 실패"></section>
+  <section data-screen="panel" data-title="메뉴 막대 패널" data-states="만료 계정 없음"></section>
+  <section data-screen="settings-accounts" data-title="설정 창 · 계정" data-states="다시 로그인한 뒤"></section>
+  <section data-screen="cli" data-title="명령줄" data-states="--force를 붙였을 때,계정 목록"></section>
+</main>
+
+<script>
+(() => {
+  const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const icon = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M13 6.5A5.2 5.2 0 0 0 3.6 5"/><path d="M3 9.5A5.2 5.2 0 0 0 12.4 11"/><path d="M3.2 2.6v2.7h2.7"/><path d="M12.8 13.4v-2.7h-2.7"/></svg>`;
+  const clock = '12월 23일 (수) 10:12';
+  const menubar = (text, { open = false } = {}) =>
+    `<div class="menubar"><span class="mb-other">Wi‑Fi</span><span class="mb-item${open ? ' open' : ''}" data-component="MenuBarExtra" aria-label="rota">${icon}${text ? `<span>${text}</span>` : ''}</span><span class="mb-other">${clock}</span></div>`;
+  const sw = (on, big) => `<span class="sw${on ? ' on' : ''}${big ? ' big' : ''}" role="switch" aria-checked="${on}" data-component="Toggle"></span>`;
+  const meter = (label, used, reset, red) =>
+    `<div class="meter"><div class="bar"><i class="${red ? 'red' : ''}" style="width:${Math.min(100, used)}%"></i></div><div class="m-text${red ? ' red-t' : ''}">${label} ${used}%${reset ? ' · ' + reset : ''}</div></div>`;
+  const go = (screen, state) => { prototypeShell.showScreen(screen); if (state) prototypeShell.setState(state); };
+
+  /* accounts: "today" is 12월 23일; toycrane's desktop sign-in runs out in 3 days, toycrane4's ran out on 12월 7일 */
+  const T0 = { n: 1, name: 'ODD · toycrane', s: 0, w: 22, soon: '3일 남음', soonTip: '12월 26일 19:51에 만료됩니다. 11월 30일 뒤로 쓰지 않았습니다.' };
+  const T1 = { n: 2, name: 'ODD · toycrane1', s: 100, w: 20 };
+  const T2 = { n: 3, name: 'ODD · toycrane2', s: 12, sr: '3시간 4분', w: 41, wr: '목 10:59' };
+  const T4 = { n: 4, name: 'ODD · toycrane4', s: 0, w: 38, expired: true, expTip: '로그인이 12월 7일에 만료됐습니다. 누르면 설정 창에서 다시 로그인할 수 있습니다.' };
+
+  /* ── macOS notifications: no buttons; a click opens the settings window's Accounts tab ── */
+  const toast = (title, body, time) => `<div class="toast" data-component="UNNotificationBanner" data-open="settings-accounts"><div class="t-icon">${icon}</div><div class="t-body"><div class="t-app">rota <span>${time}</span></div><div class="t-title">${title}</div>${body ? `<div class="t-text">${body}</div>` : ''}</div></div>`;
+  const nz = document.querySelector('[data-screen="notices"]');
+  nz.innerHTML = [
+    ['Default', 'ODD · toycrane 로그인이 3일 뒤 만료됩니다', '11월 30일 뒤로 이 계정을 쓰지 않았습니다.', '지금'],
+    ['로그인 만료', 'ODD · toycrane4 로그인이 만료됐습니다', '다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.', '지금'],
+    ['자동 전환 실패', '자동 전환하지 못했습니다', 'Claude가 ODD · toycrane4 로그인을 받지 않았습니다. 다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.', '지금'],
+  ].map(([k, t, b, time]) => `<div data-when="${k}"><div class="desk">${menubar('12%')}${toast(t, b, time)}</div></div>`).join('');
+  nz.addEventListener('click', e => { if (e.target.closest('[data-open]')) go('settings-accounts'); });
+
+  /* ── panel ── */
+  function panel(others) {
+    const a = T2;
+    let h = `<div class="panel" data-component="PanelView">`;
+    h += `<div class="p-auto" data-component="AutoSwitchSection"><div class="head"><span>자동 전환</span>${sw(true)}</div></div><div class="p-div"></div>`;
+    h += `<div class="p-sec">지금 계정</div><div class="row cur-row" data-component="CurrentAccountRow"><span class="badge cur">${a.n}</span><div class="cur-body"><div class="cur-name"><span>${a.name}</span></div><div class="meters">${meter('5H', a.s, a.sr, false)}${meter('WK', a.w, a.wr, false)}</div></div></div><div class="p-div"></div>`;
+    h += `<div class="p-sec">다른 계정</div>`;
+    others.forEach(o => {
+      const lim = o.s >= 100 || o.w >= 100;
+      if (o.expired) {
+        h += `<div class="row oth hov expired" data-component="OtherAccountRow" data-expired="1" data-tip="${esc(o.expTip)}"><span class="badge dim">${o.n}</span><span class="nm">${o.name}</span><span class="exp">로그인 만료</span></div>`;
+      } else {
+        h += `<div class="row oth hov" data-component="OtherAccountRow" data-name="${o.name}"><span class="badge${lim ? ' dim' : ''}">${o.n}</span><span class="nm${lim ? ' lim' : ''}">${o.name}</span><span class="use"><span class="${o.s >= 100 ? 'red-t' : ''}">${o.s}%</span> · <span class="${o.w >= 100 ? 'red-t' : ''}">${o.w}%</span></span></div>`;
+      }
+    });
+    h += `<div class="p-div"></div><div class="p-sec">Remote Control</div>`;
+    h += `<div class="fold" data-component="RCFolderRow"><div class="fbody"><div class="fname">nexus</div><div class="fstate">실행 중</div></div>${sw(true)}</div>`;
+    h += `<div class="fold" data-component="RCFolderRow"><div class="fbody"><div class="fname">claude-code-playbook</div><div class="fstate">실행 중</div></div>${sw(true)}</div>`;
+    h += `<div class="menu-row" data-component="MenuRow">폴더 추가…</div><div class="p-div"></div>`;
+    h += `<div class="menu-row" data-settings>rota 설정…</div><div class="menu-row">rota 종료</div></div>`;
+    return h;
+  }
+  const confirmAlert = name => `<div class="scrim"><div class="alert" data-component="NSAlert"><div class="icon">${icon}</div><h3>${name} 계정으로 전환할까요?</h3><p>Claude가 다시 시작되어 작업 중인 세션 2개가 멈춥니다.</p><div class="ab"><button class="btn def" data-act="close">전환</button><button class="btn" data-act="close">취소</button></div></div></div>`;
+  const ps = document.querySelector('[data-screen="panel"]');
+  ps.innerHTML = [
+    ['Default', [T0, T1, T4]],
+    ['만료 계정 없음', [T0, T1, { ...T4, expired: false }]],
+  ].map(([k, others]) => `<div data-when="${k}"><div class="desk">${menubar('12%', { open: true })}${panel(others)}<div class="slot"></div></div></div>`).join('');
+  ps.addEventListener('click', e => {
+    if (e.target.closest('[data-expired]') || e.target.closest('[data-settings]')) { go('settings-accounts'); selectRow('ODD · toycrane4'); return; }
+    const s = e.target.closest('.sw');
+    if (s) { s.classList.toggle('on'); s.setAttribute('aria-checked', s.classList.contains('on')); }
+    const o = e.target.closest('.oth[data-name]');
+    if (o) o.closest('.desk').querySelector('.slot').innerHTML = confirmAlert(o.dataset.name);
+    if (e.target.closest('[data-act]')) e.target.closest('.slot').innerHTML = '';
+  });
+
+  /* ── settings window · Accounts ── */
+  const tabs = `<div class="tabs" data-component="TabView"><a>일반</a><a class="on">계정</a><a>Remote Control</a></div>`;
+  const win = body => `<div class="desk">${menubar('12%')}<div class="win" data-component="Window"><div class="titlebar"><div class="lights"><i></i><i></i><i></i></div>${tabs}</div><div class="wbody">${body}</div><div class="slot"></div></div></div>`;
+  const desktopCell = a => a.expired ? `<span class="warn" data-relogin="${a.name}" data-tip="${esc('12월 7일에 만료됐습니다. 누르면 다시 로그인합니다.')}">만료</span>`
+    : a.soon ? `<span class="soon" data-tip="${esc(a.soonTip)}">${a.soon}</span>` : '✓';
+  const accounts = list => {
+    const rows = list.map(a => `<div class="tr" data-name="${a.name}"><span class="c1"><span style="${a === T2 ? 'font-weight:600' : ''}">${a.name}</span>${a === T2 ? '<span class="pill">지금</span>' : ''}</span><span class="c2">${desktopCell(a)}</span><span class="c3">✓</span></div>`).join('');
+    return `<div class="group table" data-component="AccountsTable"><div class="thead"><span class="c1">계정</span><span class="c2">데스크톱</span><span class="c3">CLI</span></div><div class="scroll">${rows}</div></div>
+      <div class="brow"><button class="btn">계정 추가…</button><button class="btn" data-remove disabled>빼기</button></div>`;
+  };
+  const sa = document.querySelector('[data-screen="settings-accounts"]');
+  sa.innerHTML = [
+    ['Default', [T0, T1, T2, T4]],
+    ['다시 로그인한 뒤', [T0, T1, T2, { ...T4, expired: false }]],
+  ].map(([k, list]) => `<div data-when="${k}">${win(accounts(list))}</div>`).join('');
+  const reloginAlert = name => `<div class="scrim"><div class="alert" data-component="NSAlert"><div class="icon">${icon}</div><h3>${name} 계정에 다시 로그인할까요?</h3><p>Claude가 로그아웃한 채로 다시 시작되어 작업 중인 세션 2개가 멈춥니다.</p><div class="ab"><button class="btn def" data-act="relogin">다시 로그인</button><button class="btn" data-act="close">취소</button></div></div></div>`;
+  const signInAlert = `<div class="scrim"><div class="alert" data-component="NSAlert"><div class="icon">${icon}</div><h3>Claude 데스크톱에서 로그인해 주세요</h3><p>ODD · toycrane4 계정으로 로그인해 주세요.</p><div class="ab"><button class="btn def" data-act="done">확인</button></div></div></div>`;
+  function selectRow(name) {
+    const visible = [...sa.querySelectorAll('[data-when]')].find(x => !x.hidden) || sa;
+    visible.querySelectorAll('.tr').forEach(r => r.classList.toggle('sel', r.dataset.name === name));
+    const rm = visible.querySelector('[data-remove]'); if (rm) rm.disabled = !name;
+  }
+  sa.addEventListener('click', e => {
+    const rl = e.target.closest('[data-relogin]');
+    if (rl) { rl.closest('.desk').querySelector('.slot').innerHTML = reloginAlert(rl.dataset.relogin); return; }
+    const act = e.target.closest('[data-act]');
+    if (act) {
+      const slot = act.closest('.slot');
+      if (act.dataset.act === 'relogin') { slot.innerHTML = signInAlert; return; }
+      slot.innerHTML = '';
+      if (act.dataset.act === 'done') { prototypeShell.setState('다시 로그인한 뒤'); selectRow(null); }
+      return;
+    }
+    const r = e.target.closest('.tr');
+    if (r) selectRow(r.classList.contains('sel') ? null : r.dataset.name);
+  });
+
+  /* ── command line ── */
+  const term = body => `<div class="desk">${menubar('12%')}<div class="term" data-component="Terminal"><div class="tbar"><div class="lights"><i></i><i></i><i></i></div>toycrane — zsh</div><pre>${body}</pre></div></div>`;
+  const P = '<span class="p">$</span> ';
+  const cz = document.querySelector('[data-screen="cli"]');
+  cz.innerHTML = [
+    ['Default', `${P}rota switch toycrane4
+<span class="r">ODD · toycrane4 로그인이 12월 7일에 만료돼 전환하지 않았습니다.</span>
+rota 설정 창에서 이 계정에 다시 로그인해 주세요.
+${P}echo $?
+2
+${P}rota switch toycrane4 --json
+<span class="d">{"result":"refused","refusal":"loginExpired","account":{"name":"ODD · toycrane4"},"expiredAt":"2026-12-07T04:38:00Z"}</span>`],
+    ['--force를 붙였을 때', `${P}rota switch toycrane4 --force
+<span class="r">ODD · toycrane4 로그인이 12월 7일에 만료돼 전환하지 않았습니다.</span>
+rota 설정 창에서 이 계정에 다시 로그인해 주세요.
+<span class="d">--force는 최근 활동과 Claude 데스크톱 안 실행만 넘깁니다. 만료된 로그인은 넘기지 않습니다.</span>
+${P}echo $?
+2`],
+    ['계정 목록', `${P}rota accounts
+  ODD · toycrane     5H 0%    WK 22%   <span class="y">로그인 3일 남음 (12월 26일)</span>
+  ODD · toycrane1    5H 100%  WK 20%   한도에 도달
+● ODD · toycrane2    5H 12%   WK 41%
+  ODD · toycrane4    5H 0%    WK 38%   <span class="r">로그인 만료 (12월 7일)</span>
+${P}rota status --json | jq .autoSwitch.next.name
+"ODD · toycrane"`],
+  ].map(([k, b]) => `<div data-when="${k}">${term(b)}</div>`).join('');
+})();
+</script>
+
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+</script>
