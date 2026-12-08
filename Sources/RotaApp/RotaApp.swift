@@ -30,14 +30,15 @@ struct RotaApp: App {
                                               menuBarContent: model.menuBarContent, commandLineInstalled: model.commandLineInstalled,
                                               canCheckForUpdates: model.canCheckForUpdates, keeper: model.keeperPanel),
                          actions: SettingsActions(
-                            addAccount: model.addAccount, remove: model.requestRemove, receiveCLISignIn: model.receiveCLISignIn,
+                            addAccount: model.addAccount, signInAgain: model.signInAgain, remove: model.requestRemove, receiveCLISignIn: model.receiveCLISignIn,
                             submitCode: model.submitCLICode, cancelCLISignIn: model.cancelCLISignIn,
                             dismissCLISignIn: model.dismissCLISignIn,
                             setLaunchAtLogin: model.setLaunchAtLogin, setMenuBarContent: model.setMenuBarContent,
                             installCommandLine: model.installCommandLine, checkForUpdates: model.checkForUpdates,
                             setAutoSwitch: model.setAutoSwitch, setFolder: { model.setFolder($0, on: $1) },
                             chooseFolder: model.chooseFolder, removeFolder: model.removeFolder),
-                         tab: $settingsTab)
+                         tab: $settingsTab,
+                         accountSelection: Binding(get: { model.selectedAccount }, set: { model.selectedAccount = $0 }))
                 .onAppear { model.settingsOpened() }
         }
         .windowResizability(.contentSize)
