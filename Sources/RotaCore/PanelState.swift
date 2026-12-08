@@ -71,9 +71,14 @@ public struct AccountRow: Equatable, Sendable, Identifiable {
     public var isCLI = false
     /// Why usage is unavailable, shown on hover.
     public var failureReason: String?
+    /// The saved Desktop sign-in expired or Claude did not take it: the row reads "로그인 만료" in red and a click opens
+    /// the settings window instead of switching. The text is shown on hover.
+    public var loginExpired: String?
 
     /// A reached 5H or WK limit dims the account.
     public var isAtLimit: Bool { session.atLimit || week.atLimit }
+    /// A reached limit or an expired sign-in dims the account's number and name.
+    public var isDimmed: Bool { isAtLimit || loginExpired != nil }
     /// The signed-in account opens to show model limits and limit resets, only when it has either.
     public var isExpandable: Bool { !models.isEmpty || limitResets != nil }
     /// "8% · 34%", for the other accounts.
@@ -82,10 +87,15 @@ public struct AccountRow: Equatable, Sendable, Identifiable {
 
 public enum SwitchDecision: Equatable, Sendable {
     case none, confirm(working: Int), start
+    /// The account's saved sign-in expired: the settings window opens on it instead.
+    case signInAgain
 
-    /// Clicking an account: the current one does nothing; another asks first when sessions are working.
-    public static func onSelect(_ accountId: String, current: Identity?, working: Int) -> SwitchDecision {
+    /// Clicking an account: the current one does nothing; one whose sign-in expired opens the settings window; another
+    /// asks first when sessions are working.
+    public static func onSelect(_ accountId: String, current: Identity?, working: Int,
+                                signIn: DesktopSignInState = .ok) -> SwitchDecision {
         if accountId == current?.account { return .none }
+        if !signIn.isUsable { return .signInAgain }
         return working > 0 ? .confirm(working: working) : .start
     }
 }
@@ -132,9 +142,19 @@ public struct PanelState: Equatable, Sendable {
                 limitResets: remaining == 0 ? nil : LimitResetSummary(
                     remaining: remaining, until: resets.compactMap(\.expiresAt).min().map { UsageText.day($0) }),
                 isCLI: !isCurrent && cli?.identity == account.identity,
-                failureReason: entry?.failure?.reason)
+                failureReason: entry?.failure?.reason,
+                loginExpired: loginExpiredHelp(DesktopSignIn.state(of: account, current: current?.account, now: now)))
         }
         return PanelState(rows: rows, busy: busy)
+    }
+}
+
+/// The panel's hover text for an account whose saved sign-in can no longer be used; nil while it can.
+func loginExpiredHelp(_ state: DesktopSignInState) -> String? {
+    switch state {
+    case .ok, .expiring: return nil
+    case .expired(let at): return "로그인이 \(UsageText.day(at))에 만료됐습니다. 누르면 설정 창에서 다시 로그인할 수 있습니다."
+    case .rejected(let at): return "\(UsageText.day(at))에 Claude가 이 로그인을 받지 않았습니다. 누르면 설정 창에서 다시 로그인할 수 있습니다."
     }
 }
 
@@ -171,6 +191,19 @@ public enum Alerts {
         title: "Claude 데스크톱에서 로그인해 주세요",
         message: "추가할 계정으로 로그인해 주세요.",
         buttons: ["확인"])
+
+    /// The settings window's "만료": signing in again restarts Claude signed out, as adding an account does.
+    public static func confirmSignInAgain(_ name: String, working: Int) -> AlertContent {
+        AlertContent(title: "\(name) 계정에 다시 로그인할까요?",
+                     message: working > 0 ? "Claude가 로그아웃한 채로 다시 시작되어 작업 중인 세션 \(working)개가 멈춥니다."
+                                          : "Claude가 로그아웃한 채로 다시 시작됩니다.",
+                     buttons: ["다시 로그인", "취소"])
+    }
+
+    /// The add flow's prompt when it signs one account in again.
+    public static func signInAgainReady(_ name: String) -> AlertContent {
+        AlertContent(title: "Claude 데스크톱에서 로그인해 주세요", message: "\(name) 계정으로 로그인해 주세요.", buttons: ["확인"])
+    }
 
     public static func commandLineInstalled(onPath: Bool?) -> AlertContent {
         let message: String

@@ -225,7 +225,7 @@ struct AgentKeeperCommandTests {
         let text = await AgentCommand.run(["status"], context(f, k, AppStandIn(), facts: facts, cli: cli, now: now)).text
         #expect(text.contains("자동 전환: 켜짐"))
         #expect(text.contains("다음 순번: 없음"))
-        #expect(text.contains("전환하지 않는 이유: 지금 계정이 5H 한도에 닿았지만 다른 계정이 모두 한도에 닿았거나 CLI 로그인이 없어 전환하지 않습니다."))
+        #expect(text.contains("전환하지 않는 이유: 지금 계정이 5H 한도에 닿았지만 다른 계정이 모두 한도에 닿았거나 로그인이 만료됐거나 CLI 로그인이 없어 전환하지 않습니다."))
         #expect(text.contains("Acme · carol → Acme · alice (5H 한도), 이어 붙인 대화 2개"))
         #expect(text.contains("nexus  실행 중 · Acme · alice"))
         #expect(text.contains("이어 붙인 대화 1개:"))

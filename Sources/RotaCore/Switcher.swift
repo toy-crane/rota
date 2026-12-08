@@ -81,6 +81,8 @@ public final class Switcher: @unchecked Sendable {
         let outgoing = ClaudeLog.current(claude.log)
         if outgoing?.account == target.accountId && app.isRunning { return SwitchResult(previous: outgoing) }
         var result = await restart(into: target.signIn, expecting: target.accountId, outgoing: outgoing, progress: progress)
+        // Claude did not take the saved sign-in: no switch goes there again until it is saved anew.
+        if DesktopSignIn.rejects(result.failure) { try? store.markRejected(target.accountId, at: Date()) }
         // The CLI follows only once Claude has confirmed the target, so a failed switch never splits them.
         if result.error == nil, let cli { result.cli = cli.follow(target) }
         if result.error == nil { result.remoteOpened = await handOverRemoteSessions(except: keepFromDesktop) }

@@ -28,7 +28,7 @@ extension AgentCommand {
         let now = context.now()
         let state = keeper.state
         let usage = context.usage.cache.load().mapValues { UsageReading(usage: $0.usage, readAt: $0.fetchedAt) }
-        let next = NextInLine.pick(from: accounts, current: current, usage: usage, cliSaved: cliSaved)
+        let next = NextInLine.pick(from: accounts, current: current, usage: usage, cliSaved: cliSaved, now: now)
         let decision = AutoSwitchRules().decide(state: state, now: now, current: current, accounts: accounts, usage: usage,
                                                 cliSaved: cliSaved, working: max(facts.workingSessions, keeper.recentConversations),
                                                 busy: false)

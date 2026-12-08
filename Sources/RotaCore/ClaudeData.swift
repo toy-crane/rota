@@ -67,6 +67,8 @@ public struct AppPaths: Sendable {
     public var rcLogs: URL { root.appendingPathComponent("rc-logs") }
     /// This Mac's automatic-switch setting and what it last did.
     public var keeper: URL { root.appendingPathComponent("keeper.json") }
+    /// The sign-in expiry notices already sent.
+    public var signInNotices: URL { root.appendingPathComponent("sign-in-notices.json") }
 
     public init(root: URL) { self.root = root }
 

@@ -102,7 +102,7 @@ public struct ControlRequest: Codable, Equatable, Sendable {
 }
 
 public enum Refusal: String, Codable, Equatable, Sendable {
-    case switching, alreadySignedIn, sessionsWorking, insideDesktop, unknownAccount
+    case switching, alreadySignedIn, sessionsWorking, insideDesktop, unknownAccount, loginExpired
 
     public var message: String {
         switch self {
@@ -113,17 +113,21 @@ public enum Refusal: String, Codable, Equatable, Sendable {
         case .insideDesktop:
             return "이 명령은 Claude 데스크톱 안에서 실행됐습니다. 전환하면 Claude가 다시 시작되어 이 세션과 다른 세션이 멈춥니다. 그래도 전환하려면 --force를 붙이세요."
         case .unknownAccount: return "rota에 저장되지 않은 계정입니다."
+        case .loginExpired: return "이 계정의 저장된 로그인이 만료돼 전환하지 않았습니다.\nrota 설정 창에서 이 계정에 다시 로그인해 주세요."
         }
     }
 }
 
 /// What the menu bar app checks before it accepts a switch from the command line.
 public enum SwitchGate {
-    /// `--force` stands in for the confirmation the panel would show; it never overrides a switch in progress.
-    public static func refusal(for request: ControlRequest, busy: Bool, current: String?, working: Int, isSaved: Bool) -> Refusal? {
+    /// `--force` stands in for the confirmation the panel would show; it never overrides a switch in progress or an
+    /// expired sign-in, which would restart Claude only to fail.
+    public static func refusal(for request: ControlRequest, busy: Bool, current: String?, working: Int, isSaved: Bool,
+                               signIn: DesktopSignInState = .ok) -> Refusal? {
         if busy { return .switching }
         if !isSaved { return .unknownAccount }
         if request.accountId == current { return .alreadySignedIn }
+        if !signIn.isUsable { return .loginExpired }
         if request.force { return nil }
         if request.insideDesktop { return .insideDesktop }
         if working > 0 { return .sessionsWorking }
@@ -272,10 +276,13 @@ public enum AgentCommand {
         let current = ClaudeLog.current(context.claude.log)?.account
         let cli = context.cli?.current().identity
         let cliSaved = context.cli?.accountsWithSavedSignIn() ?? []
+        let now = context.now()
+        func signIn(_ a: SavedAccount) -> DesktopSignInState { DesktopSignIn.state(of: a, current: current, now: now) }
         if options.json {
             return json(["accounts": accounts.map { a -> [String: Any] in
                 var row: [String: Any] = ["name": names[a.accountId] ?? a.accountId, "email": a.email ?? NSNull(),
-                                          "accountId": a.accountId, "orgId": a.orgId, "signedIn": a.accountId == current]
+                                          "accountId": a.accountId, "orgId": a.orgId, "signedIn": a.accountId == current,
+                                          "desktopSignIn": signInJSON(a, signIn(a))]
                 if context.cli != nil {
                     row["cli"] = cli == a.identity
                     row["cliSignInSaved"] = cliSaved.contains(a.accountId)
@@ -286,7 +293,8 @@ public enum AgentCommand {
         guard !accounts.isEmpty else { return AgentOutput(text: "저장된 계정이 없습니다.", code: Exit.success) }
         let lines = accounts.map { a in
             let marks = context.cli == nil ? "" : (cli == a.identity ? "  [CLI]" : "") + (cliSaved.contains(a.accountId) ? "" : "  (CLI 로그인 없음)")
-            return "\(a.accountId == current ? "●" : " ") \(names[a.accountId] ?? a.accountId)  \(a.email ?? "-")  \(a.accountId)\(marks)"
+            let expiry = DesktopSignIn.mark(signIn(a)).map { "  \($0)" } ?? ""
+            return "\(a.accountId == current ? "●" : " ") \(names[a.accountId] ?? a.accountId)  \(a.email ?? "-")  \(a.accountId)\(marks)\(expiry)"
         }
         let legend = context.cli == nil ? "● Claude 데스크톱이 로그인한 계정"
             : "● Claude 데스크톱이 로그인한 계정  [CLI] Claude Code CLI가 로그인한 계정. 전환은 CLI 로그인이 있는 계정으로만 CLI를 옮깁니다."
@@ -316,6 +324,8 @@ public enum AgentCommand {
             cliJSON = object
         }
         let keeper = keeperReport(context, accounts: accounts, current: current?.account, cliSaved: cliSaved, facts: facts)
+        let now = context.now()
+        func signIn(_ a: SavedAccount) -> DesktopSignInState { DesktopSignIn.state(of: a, current: current?.account, now: now) }
         if options.json {
             var body: [String: Any] = [
                 "cli": cliJSON,
@@ -323,6 +333,9 @@ public enum AgentCommand {
                 "menuBarAppRunning": facts.menuBarAppRunning,
                 "signedIn": current.map { ["name": signedIn ?? "", "accountId": $0.account, "saved": names[$0.account] != nil] as [String: Any] } ?? NSNull(),
                 "savedAccounts": accounts.count,
+                "desktopSignIns": sortedByName(accounts).map { a -> [String: Any] in
+                    signInJSON(a, signIn(a)).merging(["name": names[a.accountId] ?? a.accountId, "accountId": a.accountId]) { $1 }
+                },
                 "workingSessions": facts.workingSessions,
                 "remoteControlSessions": facts.remoteSessions.map {
                     ["title": $0.title, "sessionId": $0.sessionId, "folder": $0.folder,
@@ -341,7 +354,8 @@ public enum AgentCommand {
         lines.append("저장된 계정 \(accounts.count)개:")
         lines += accounts.map {
             let cliMark = context.cli == nil ? "" : (cliSaved.contains($0.accountId) ? "" : "  (CLI 로그인이 없어 이 계정으로 전환해도 CLI는 그대로입니다)")
-            return "  \($0.accountId == current?.account ? "●" : " ") \(names[$0.accountId] ?? $0.accountId)\(cliMark)"
+            let expiry = DesktopSignIn.mark(signIn($0)).map { "  \($0)" } ?? ""
+            return "  \($0.accountId == current?.account ? "●" : " ") \(names[$0.accountId] ?? $0.accountId)\(cliMark)\(expiry)"
         }
         lines += ["2분 안에 일한 세션: \(facts.workingSessions)개",
                   "지금 전환하면 맞출 세션: \(facts.syncPreview)"]
@@ -405,7 +419,8 @@ public enum AgentCommand {
             let current = ClaudeLog.current(context.claude.log)?.account
             let results = await context.usage.read(accounts, current: current, refresh: false, now: context.now())
             let known = results.compactMapValues { try? $0.get().usage }
-            guard let best = BestAccount.pick(from: accounts, current: current, usage: known) else {
+            let usable = DesktopSignIn.usable(accounts, current: current, now: context.now())
+            guard let best = BestAccount.pick(from: usable, current: current, usage: known) else {
                 return refused("여유 있는 다른 계정이 없습니다. 모두 한도에 닿았거나 사용량을 가져오지 못했습니다.",
                                refusal: nil, options)
             }
@@ -423,6 +438,15 @@ public enum AgentCommand {
 
         let name = names[target.accountId] ?? target.accountId
         let account: [String: Any] = ["name": name, "accountId": target.accountId]
+        // An expired sign-in is refused here, before the menu bar app quits Claude; `--force` does not pass it.
+        let signIn = DesktopSignIn.state(of: target, current: ClaudeLog.current(context.claude.log)?.account, now: context.now())
+        func expiredRefusal() -> AgentOutput {
+            let message = DesktopSignIn.refusalMessage(name: name, signIn) ?? Refusal.loginExpired.message
+            var body: [String: Any] = ["result": "refused", "account": account, "message": message, "refusal": Refusal.loginExpired.rawValue]
+            body["expiredAt"] = signIn.unusableSince.map(iso) ?? NSNull()
+            return options.json ? json(body, code: Exit.refused) : AgentOutput(text: message, code: Exit.refused)
+        }
+        if !signIn.isUsable { return expiredRefusal() }
         let request = ControlRequest(accountId: target.accountId, force: options.force,
                                      insideDesktop: context.environment["CLAUDE_CODE_ENTRYPOINT"] == "claude-desktop")
         func out(_ result: String, _ message: String, _ code: Int32, _ extra: [String: Any] = [:]) -> AgentOutput {
@@ -436,6 +460,7 @@ public enum AgentCommand {
                 return out("accepted", "메뉴 막대 앱이 \(name) 계정으로 전환을 시작했습니다.", Exit.success)
             case .refused:
                 let refusal = response.refusal ?? .switching
+                if refusal == .loginExpired { return expiredRefusal() }
                 return out("refused", refusal.message, Exit.refused, ["refusal": refusal.rawValue])
             case .done:
                 if let error = response.error {
@@ -476,11 +501,20 @@ public enum AgentCommand {
 
     static func iso(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
 
+    /// `state` (ok, expiring, expired, rejected), `expiresAt`, and `rejectedAt` for a rejected sign-in.
+    static func signInJSON(_ account: SavedAccount, _ state: DesktopSignInState) -> [String: Any] {
+        var body: [String: Any] = ["state": state.code, "expiresAt": DesktopSignIn.expiresAt(account.signIn).map(iso) ?? NSNull()]
+        if case .rejected(let at) = state { body["rejectedAt"] = iso(at) }
+        if case .expiring(_, let days) = state { body["daysLeft"] = days }
+        return body
+    }
+
     static let help = """
     \(commandName): rota에 저장한 Claude 계정을 보고 전환하고, Remote Control 서버와 자동 전환을 다룹니다.
 
     명령:
-      accounts             저장된 계정을 패널 순서대로 보입니다. Claude 데스크톱이 로그인한 계정에 ●가 붙습니다.
+      accounts             저장된 계정을 패널 순서대로 보입니다. Claude 데스크톱이 로그인한 계정에 ●가 붙고,
+                           데스크톱 로그인이 7일 안에 만료되거나 만료된 계정에 그 날짜가 붙습니다.
       status               Claude와 메뉴 막대 앱이 도는지, 로그인한 계정, 일하는 세션, 전환하면 맞출 세션,
                            이 맥에서 도는 Remote Control 세션, 자동 전환과 다음 순번, 마지막 자동 전환과
                            전환하지 않는 이유, RC 폴더마다 서버 상태와 계정, 이어 붙인 대화를 보입니다.
@@ -488,7 +522,8 @@ public enum AgentCommand {
                            --refresh를 붙이면 새로 가져옵니다.
       switch <계정>        Claude 데스크톱과 Claude Code CLI를 그 계정으로 전환합니다. 계정은 이름, 이메일,
                            계정 ID 앞부분으로 적습니다.
-      switch --best        한도에 닿지 않은 다른 계정 가운데 5H 사용률이 가장 낮은 계정으로 전환합니다.
+      switch --best        한도에 닿지 않고 로그인이 만료되지 않은 다른 계정 가운데 5H 사용률이 가장 낮은
+                           계정으로 전환합니다.
       rc list              RC 폴더 목록과 폴더마다 Remote Control 서버 상태를 보입니다.
       rc on <폴더>         폴더를 켭니다. 목록에 없으면 넣습니다. rota가 그 폴더의 Remote Control 서버를 띄우고
                            지킵니다. 새 폴더는 경로로 적고, git 저장소여야 합니다. 목록의 폴더는 이름으로도 됩니다.
@@ -504,6 +539,7 @@ public enum AgentCommand {
     옵션:
       --json               모든 명령의 출력을 기계가 읽는 JSON으로 냅니다.
       --force              2분 안에 Claude 세션이 일했거나 이 명령이 Claude 데스크톱 안에서 실행됐어도 전환합니다.
+                           로그인이 만료된 계정은 넘기지 않습니다.
       --no-wait            결과를 기다리지 않고 메뉴 막대 앱이 전환을 받으면 바로 돌아옵니다.
       --trust              rc on에만 붙습니다. 위의 `rc on <폴더> --trust`를 보세요.
 
@@ -511,9 +547,10 @@ public enum AgentCommand {
       메뉴 막대 앱이 합니다. 꺼져 있으면 먼저 켭니다. Claude를 닫고, Code 세션을 맞추고, 계정의 로그인을
       넣고, Claude를 다시 엽니다. 그 계정의 CLI 로그인이 저장돼 있으면 CLI도 따라갑니다. 1분 반쯤 걸리고,
       이 명령을 멈춰도 끝까지 합니다. 사용자는 메뉴 막대의 도는 아이콘과 실패 알림을 봅니다.
-      이미 전환 중이거나, 이미 그 계정이거나, 2분 안에 Claude 세션이 일했거나, 이 명령이 Claude 데스크톱
-      안에서 실행됐으면(다시 시작이 이 세션과 다른 세션을 멈추므로) 전환을 거절합니다(종료 코드 2).
-      --force는 마지막 두 가지만 넘깁니다.
+      이미 전환 중이거나, 이미 그 계정이거나, 그 계정의 저장된 데스크톱 로그인이 만료됐거나(Claude가 받지
+      않은 로그인도 같습니다), 2분 안에 Claude 세션이 일했거나, 이 명령이 Claude 데스크톱 안에서
+      실행됐으면(다시 시작이 이 세션과 다른 세션을 멈추므로) 전환을 거절합니다(종료 코드 2).
+      --force는 마지막 두 가지만 넘깁니다. 만료된 계정은 설정 창에서 다시 로그인하면 풀립니다.
 
     종료 코드:
       0  성공             1  오류나 실패한 전환

@@ -103,9 +103,9 @@ struct AutoSwitchTests {
 
     @Test func theNextInLineIsTheSamePickAndSkipsAccountsWithoutACLISignIn() {
         let usage = [A: reading(10, 40), B: reading(30, 10), C: reading(5, 5)]
-        #expect(NextInLine.pick(from: accounts, current: A, usage: usage, cliSaved: [A, B, C])?.accountId == C)
-        #expect(NextInLine.pick(from: accounts, current: A, usage: usage, cliSaved: [A, B])?.accountId == B)
-        #expect(NextInLine.pick(from: accounts, current: A, usage: [A: reading(10, 40)], cliSaved: [A, B, C]) == nil)
+        #expect(NextInLine.pick(from: accounts, current: A, usage: usage, cliSaved: [A, B, C], now: now)?.accountId == C)
+        #expect(NextInLine.pick(from: accounts, current: A, usage: usage, cliSaved: [A, B], now: now)?.accountId == B)
+        #expect(NextInLine.pick(from: accounts, current: A, usage: [A: reading(10, 40)], cliSaved: [A, B, C], now: now) == nil)
     }
 
     @Test func theStateIsKeptInAFileTheCommandLineCanRead() throws {

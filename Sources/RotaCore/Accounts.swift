@@ -10,12 +10,15 @@ public struct SavedAccount: Codable, Equatable, Sendable, Identifiable {
     /// When the account was first saved; sets its place in the list. Missing in older files, which fall back to `savedAt`.
     public var addedAt: Double?
     public var signIn: SignIn
+    /// Milliseconds since 1970 when a switch to this account found that Claude did not take the saved sign-in.
+    /// Saving the sign-in again builds a new value without it, which clears it.
+    public var signInRejectedAt: Double?
 
     public var id: String { accountId }
     public var identity: Identity { Identity(account: accountId, org: orgId) }
 
     public init(accountId: String, orgId: String, email: String? = nil, orgName: String? = nil,
-                savedAt: Double, addedAt: Double? = nil, signIn: SignIn) {
+                savedAt: Double, addedAt: Double? = nil, signIn: SignIn, signInRejectedAt: Double? = nil) {
         self.accountId = accountId
         self.orgId = orgId
         self.email = email
@@ -23,6 +26,7 @@ public struct SavedAccount: Codable, Equatable, Sendable, Identifiable {
         self.savedAt = savedAt
         self.addedAt = addedAt
         self.signIn = signIn
+        self.signInRejectedAt = signInRejectedAt
     }
 }
 
@@ -52,6 +56,13 @@ public final class AccountStore: @unchecked Sendable {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: paths.accountsDir.path)) ?? []
         return names.filter { $0.hasSuffix(".json") }.compactMap { load(String($0.dropLast(5))) }
             .sorted { ($0.addedAt ?? $0.savedAt, $0.accountId) < ($1.addedAt ?? $1.savedAt, $1.accountId) }
+    }
+
+    /// Records that Claude did not take this account's saved sign-in; it stays until the sign-in is saved again.
+    public func markRejected(_ accountId: String, at date: Date) throws {
+        guard var account = load(accountId) else { return }
+        account.signInRejectedAt = date.timeIntervalSince1970 * 1000
+        try save(account)
     }
 
     public func remove(_ accountId: String) throws {
