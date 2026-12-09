@@ -208,9 +208,16 @@ extension AppModel {
         keeperState = state
         func decide(working: Int) -> AutoSwitchDecision {
             rules.decide(state: state, now: now, current: current?.account, accounts: accounts, usage: readings,
-                         cliSaved: cliSaved, working: working, busy: isBusy || keeper.supervisor.isRestarting)
+                         cliSaved: cliSignIns.usable(now: now), working: working, busy: isBusy || keeper.supervisor.isRestarting)
         }
         var result = decide(working: 0)
+        // At a limit, which accounts can take the CLI decides the target: a `/login` in a terminal since the last read
+        // counts.
+        switch result {
+        case .noTarget, .waiting, .switchNow:
+            if now.timeIntervalSince(cliReadAt) > 60 { refreshCLI(); result = decide(working: 0) }
+        default: break
+        }
         // Counting working sessions reads many files: only when a switch would otherwise start.
         if case .switchNow = result {
             result = decide(working: max(switcher.workingSessions(), RecentActivity.conversations(projects: claude.projects)))

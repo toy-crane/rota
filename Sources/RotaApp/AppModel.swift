@@ -30,7 +30,8 @@ final class AppModel {
     private(set) var launchAtLogin = false
     private(set) var commandLineInstalled = false
     private(set) var cliState: CLIState?
-    private(set) var cliSaved: Set<String> = []
+    /// Which accounts have a saved CLI sign-in and when each ends, read when the CLI is refreshed.
+    private(set) var cliSignIns = CLISignIns()
     private(set) var now = Date()
     private(set) var menuBarContent = MenuBarContent.load()
     /// Receiving one account's CLI sign-in, shown in the Accounts tab.
@@ -68,11 +69,16 @@ final class AppModel {
     @ObservationIgnored var pathMonitor: NWPathMonitor?
     @ObservationIgnored var networkWasDown = false
     @ObservationIgnored var wakeObserver: NSObjectProtocol?
+    /// When the CLI was last read, so the automatic switch reads it again at a limit at most once a minute.
+    @ObservationIgnored var cliReadAt = Date.distantPast
+    /// An account whose Desktop sign-in was just saved, until its CLI step starts or is skipped.
+    @ObservationIgnored var cliStepPending: String?
 
     var panel: PanelState {
-        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
+        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState,
+                        cliSignIns: cliSignIns, cliBusy: cliSignIn?.stage.isActive == true ? cliSignIn?.accountId : nil)
     }
-    var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSaved, now: now) }
+    var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cli: cliSignIns, now: now) }
     /// A switch, an account add, or an update about to quit the app: no new switch may start.
     var isBusy: Bool { phase != .idle || updater.isInstalling }
     var menuBar: MenuBarLabel {
@@ -141,6 +147,8 @@ final class AppModel {
         if phase == .adding, let offset = addingLogOffset, ClaudeLog.identity(in: claude.log, after: offset) != nil,
            let added = switcher.saveCurrent() {
             phase = .idle; addingSince = nil; addingLogOffset = nil
+            // Marked now: the notices below run before the CLI step starts.
+            cliStepPending = added.accountId
             Task { await afterDesktopSignIn(added) }
         }
         if let since = addingSince, now.timeIntervalSince(since) > 15 * 60 { phase = .idle; addingSince = nil; addingLogOffset = nil }
@@ -192,9 +200,10 @@ final class AppModel {
 
     /// Saves the CLI's sign-in when it belongs to a saved account (a `/login` in a terminal), and reads who the CLI is on.
     func refreshCLI() {
+        cliReadAt = Date()
         cli.saveCurrent()
         cliState = cli.current()
-        cliSaved = cli.accountsWithSavedSignIn()
+        cliSignIns = cli.signIns()
     }
 
     private func fillNames(id: String, org: String, signIn: SignIn) async {
@@ -211,18 +220,23 @@ final class AppModel {
 
     func select(_ id: String) {
         guard !isBusy else { return }
-        let signIn = store.load(id).map { DesktopSignIn.state(of: $0, current: current?.account, now: Date()) } ?? .ok
-        // An expired account never quits Claude: the settings window opens on it, where "만료" signs in again.
-        if !signIn.isUsable {
-            selectedAccount = id
-            openSettings()
+        let account = store.load(id)
+        let signIn = account.map { DesktopSignIn.state(of: $0, current: current?.account, now: Date()) } ?? .ok
+        // An account whose Desktop sign-in expired or is missing never quits Claude: it is signed in again instead,
+        // as its "데스크톱" cell in "로그인 필요" does.
+        if id != current?.account, !signIn.isUsable || account.map({ !($0.signIn.hasTokens && $0.signIn.hasSessionKey) }) == true {
+            signInDesktop(id)
             return
         }
         let decision = SwitchDecision.onSelect(id, current: current, working: switcher.workingSessions(), signIn: signIn)
         guard decision != .none else { return }
         closePanel()
         if case .confirm(let working) = decision {
-            guard show(Alerts.confirmSwitch(to: name(id), working: working)) == 0 else { return }
+            // A CLI sign-in that ended or is missing leaves the CLI where it is: the alert says so.
+            let cliOn = cliState?.identity
+            let stays = cliOn.flatMap { identity in accounts.first { $0.identity == identity } }.map { name($0.accountId) }
+            let cli = cliOn?.account == id ? CLISignInState.ok : cliSignIns.state(of: id, now: now)
+            guard show(Alerts.confirmSwitch(to: name(id), working: working, cliStaysOn: stays, cli: cli)) == 0 else { return }
         }
         startSwitch(to: id)
     }
@@ -315,6 +329,12 @@ final class AppModel {
 
     // MARK: adding and removing (settings window)
 
+    /// A "데스크톱" cell in the panel's "로그인 필요", or an other account whose Desktop sign-in cannot be used.
+    func signInDesktop(_ id: String) {
+        closePanel()
+        signInAgain(id)
+    }
+
     /// "만료" in the Accounts tab: asks, then signs that account in again through the add flow. A saved sign-in clears
     /// the expiry.
     func signInAgain(_ id: String) {
@@ -349,6 +369,7 @@ final class AppModel {
 
     /// Step 2 follows on its own once the Desktop sign-in is saved: the CLI sign-in, with the account's email filled in.
     private func afterDesktopSignIn(_ added: SavedAccount) async {
+        defer { cliStepPending = nil }
         accounts = store.all()
         refreshCLI()
         guard !cli.hasSavedSignIn(added.accountId) else { return }
@@ -383,6 +404,8 @@ final class AppModel {
             guard let self, self.cliSignIn?.accountId == id else { return }
             self.cliSignIn?.stage = stage
             if !stage.isActive { self.runner = nil; self.refreshCLI() }
+            // One started from the panel has no window showing it: the Accounts tab's box says why and offers "다시 시도".
+            if case .failed = stage { self.openSettings() }
         }
         self.runner = runner
         runner.start()
@@ -408,15 +431,24 @@ final class AppModel {
         if id == current?.account { removedSignedIn = id }
         try? store.remove(id)
         cli.forget(id)
-        cliSaved.remove(id)
+        cliSignIns.saved.remove(id)
         usage[id] = nil
         tick()
     }
 
-    /// Sends each expiring and expired notice once per account and expiry, remembered across launches.
+    /// Sends each expiring, expired, and missing sign-in notice once, remembered across launches. The account being
+    /// added is not told its CLI sign-in is missing while it is being received.
     private func notifySignInExpiry() {
         let sent = signInNotices.load()
-        let due = SignInNotices.due(accounts: accounts, current: current?.account, now: now, sent: sent)
+        let adding = cliSignIn?.stage.isActive == true ? cliSignIn?.accountId : cliStepPending
+        func due() -> (notices: [Notice], sent: [String: Set<String>]) {
+            SignInNotices.due(accounts: accounts, current: current?.account, now: now, sent: sent,
+                              cli: cliSignIns, cliAccount: cliState?.identity?.account, adding: adding)
+        }
+        // What was read at the last refresh may be old (none yet at launch, or a `/login` in a terminal since):
+        // read the CLI again before telling anyone. A record that only drops a key is saved all the same.
+        if !due().notices.isEmpty { refreshCLI() }
+        let due = due()
         guard due.sent != sent else { return }
         signInNotices.save(due.sent)
         due.notices.forEach(notifier.post)

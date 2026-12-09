@@ -52,10 +52,13 @@ final class CLIFixture {
     lazy var switcher = Switcher(claude: f.claude, paths: f.app, store: f.store, app: f.fake, timing: ClaudeFixture.fastTiming, cli: cli)
 
     /// Makes the CLI signed in to `account`, as `/login` would: its Keychain login and its account fields.
-    func cliSignIn(_ account: String, token: String) throws {
+    /// `endsAt` is the sign-in's `refreshTokenExpiresAt`, left out when nil.
+    func cliSignIn(_ account: String, token: String, endsAt: Date? = nil) throws {
         var item = (try? JSONSerialization.jsonObject(with: credentials.item.get() ?? Data())) as? [String: Any] ?? [:]
         item["mcpOAuth"] = item["mcpOAuth"] ?? ["server|1": ["accessToken": "mcp-keep"]]
-        item["claudeAiOauth"] = ["accessToken": "cli-\(token)", "refreshToken": "rt-\(token)", "expiresAt": 1]
+        var login: [String: Any] = ["accessToken": "cli-\(token)", "refreshToken": "rt-\(token)", "expiresAt": 1]
+        if let endsAt { login["refreshTokenExpiresAt"] = Int64(endsAt.timeIntervalSince1970 * 1000) }
+        item["claudeAiOauth"] = login
         credentials.item.set(try JSONSerialization.data(withJSONObject: item))
         var config = globalConfig
         config["oauthAccount"] = ["accountUuid": account, "organizationUuid": ClaudeFixture.org,

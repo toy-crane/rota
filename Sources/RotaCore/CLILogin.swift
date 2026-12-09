@@ -139,6 +139,7 @@ extension CLIAccounts {
               entry.identity == store.load(accountId)?.identity else {
             throw RotaError("받은 CLI 로그인이 이 계정의 것이 아닙니다.")
         }
+        try putInPlaceIfCurrent(entry)
         try saved.save(accountId, data)
     }
 }

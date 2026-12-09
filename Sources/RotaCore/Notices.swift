@@ -39,12 +39,32 @@ public enum Notices {
 
     /// A saved Desktop sign-in runs out within 7 days. Unlike the switch notices, the title keeps the full name.
     public static func signInExpiring(_ name: String, daysLeft: Int, lastSaved: Date, timeZone: TimeZone = .current) -> Notice {
-        Notice(title: daysLeft == 0 ? "\(name) 로그인이 오늘 만료됩니다" : "\(name) 로그인이 \(daysLeft)일 뒤 만료됩니다",
-               body: "\(UsageText.day(lastSaved, timeZone: timeZone)) 뒤로 이 계정을 쓰지 않았습니다.", opens: .accounts)
+        Notice(title: daysLeft == 0 ? "\(name) 데스크톱 로그인이 오늘 만료됩니다" : "\(name) 데스크톱 로그인이 \(daysLeft)일 뒤 만료됩니다",
+               body: "\(UsageText.day(lastSaved, timeZone: timeZone)) 뒤로 이 계정을 쓰지 않았습니다.", opens: .panel)
     }
 
     public static func signInExpired(_ name: String) -> Notice {
-        Notice(title: "\(name) 로그인이 만료됐습니다", body: "다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.", opens: .accounts)
+        Notice(title: "\(name) 데스크톱 로그인이 만료됐습니다", body: "다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.", opens: .panel)
+    }
+
+    public static func desktopSignInMissing(_ name: String) -> Notice {
+        Notice(title: "\(name) 데스크톱 로그인이 없습니다", body: "로그인하기 전까지 이 계정으로 전환하지 않습니다.", opens: .panel)
+    }
+
+    public static func cliSignInExpiring(_ name: String, daysLeft: Int, endsAt: Date, timeZone: TimeZone = .current) -> Notice {
+        Notice(title: daysLeft == 0 ? "\(name) CLI 로그인이 오늘 만료됩니다" : "\(name) CLI 로그인이 \(daysLeft)일 뒤 만료됩니다",
+               body: "\(UsageText.format(endsAt, "M월 d일 HH:mm", timeZone: timeZone))에 끝납니다.", opens: .panel)
+    }
+
+    /// `cliIsOnIt`: the CLI is on this account now, so it and the Remote Control servers stop working.
+    public static func cliSignInExpired(_ name: String, cliIsOnIt: Bool) -> Notice {
+        Notice(title: "\(name) CLI 로그인이 만료됐습니다",
+               body: cliIsOnIt ? "CLI와 Remote Control이 이 계정으로 일하지 못합니다." : "다시 로그인하기 전까지 CLI는 이 계정으로 옮기지 않습니다.",
+               opens: .panel)
+    }
+
+    public static func cliSignInMissing(_ name: String) -> Notice {
+        Notice(title: "\(name) CLI 로그인이 없습니다", body: "로그인하기 전까지 CLI는 이 계정으로 옮기지 않습니다.", opens: .panel)
     }
 
     /// An automatic switch failed because Claude did not take the target's saved sign-in.

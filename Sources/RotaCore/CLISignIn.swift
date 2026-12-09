@@ -95,14 +95,28 @@ public final class CLIAccounts: @unchecked Sendable {
         return saved.accountId
     }
 
+    /// Which accounts have a saved CLI sign-in and when each ends. The account the CLI is on now is read from the
+    /// sign-in the CLI uses, which a `/login` in a terminal may have renewed since rota last saved it.
+    public func signIns() -> CLISignIns {
+        let keys = saved.keys()
+        var expiries: [String: Date] = [:]
+        for id in keys { if let data = saved.load(id), let end = CLISignIn.expiresAt(data) { expiries[id] = end } }
+        if let id = current().identity?.account, keys.contains(id), let live = try? credentials.read(),
+           let end = CLISignIn.expiresAt(live) {
+            expiries[id] = end
+        }
+        return CLISignIns(saved: keys, expiries: expiries)
+    }
+
     public func hasSavedSignIn(_ accountId: String) -> Bool { saved.keys().contains(accountId) }
     public func accountsWithSavedSignIn() -> Set<String> { saved.keys() }
 
     /// Re-saves the outgoing CLI sign-in, then puts the target's in place under Claude Code's own locks,
     /// so a refresh in a running CLI cannot write the old account back.
-    public func follow(_ target: SavedAccount) -> CLIFollow {
+    /// A saved sign-in that has ended (docs/specs/sign-in-needed/spec.md) counts as none: it is never put in the CLI.
+    public func follow(_ target: SavedAccount, now: Date = Date()) -> CLIFollow {
         let state = current()
-        guard let data = saved.load(target.accountId),
+        guard let data = saved.load(target.accountId), CLISignIn.expiresAt(data).map({ $0 > now }) ?? true,
               let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let login = entry[Self.loginKey] as? [String: Any], let account = entry[Self.accountKey] as? [String: Any]
         else {
@@ -114,47 +128,75 @@ public final class CLIAccounts: @unchecked Sendable {
             return .alreadyThere
         }
 
+        return underLocks {
+            // Saved under the locks, so a refresh that finished while this waited is the token kept.
+            do { _ = try capture() } catch {
+                return .failed("CLI의 지금 로그인을 저장하지 못해 CLI는 그대로 두었습니다.")
+            }
+            return install(login: login, account: account).map(CLIFollow.failed) ?? .moved
+        }
+    }
+
+    /// Runs `body` holding Claude Code's own locks, so a refresh in a running CLI cannot write over what it puts in place.
+    private func underLocks(
+        locked: String = "Claude Code가 로그인을 잠가 두고 있어 CLI는 그대로 두었습니다. 다시 전환해 주세요.", _ body: () -> CLIFollow
+    ) -> CLIFollow {
         // The same order Claude Code takes them: the refresh lock, then the legacy one; then the config lock.
         let locks = [(paths.refreshLock, 60.0), (paths.legacyRefreshLock, 60.0), (paths.configLock, 10.0)]
         var held: [DirectoryLock] = []
         defer { held.reversed().forEach { $0.release() } }
         for (url, stale) in locks {
             guard let lock = DirectoryLock.acquire(url, stale: stale, timeout: lockTimeout) else {
-                return .failed("Claude Code가 로그인을 잠가 두고 있어 CLI는 그대로 두었습니다. 다시 전환해 주세요.")
+                return .failed(locked)
             }
             held.append(lock)
         }
-        // Saved under the locks, so a refresh that finished while this waited is the token kept.
-        do { _ = try capture() } catch {
-            return .failed("CLI의 지금 로그인을 저장하지 못해 CLI는 그대로 두었습니다.")
-        }
+        return body()
+    }
 
+    /// Puts a login in the CLI's Keychain item and its account in `~/.claude.json`; the reason it could not, or nil.
+    /// The caller holds Claude Code's locks.
+    private func install(login: [String: Any], account: [String: Any]) -> String? {
         let previousItem: Data?
-        do { previousItem = try credentials.read() } catch { return .failed("CLI의 키체인 항목을 읽지 못했습니다.") }
+        do { previousItem = try credentials.read() } catch { return "CLI의 키체인 항목을 읽지 못했습니다." }
         var item: [String: Any] = [:]
         if let previousItem {
             // The item also holds the CLI's MCP tokens; one that cannot be read is never replaced.
             guard let parsed = (try? JSONSerialization.jsonObject(with: previousItem)) as? [String: Any] else {
-                return .failed("CLI의 키체인 항목 형식을 알 수 없어 건드리지 않았습니다.")
+                return "CLI의 키체인 항목 형식을 알 수 없어 건드리지 않았습니다."
             }
             item = parsed
         }
-        guard var config = readConfig() else { return .failed("~/.claude.json을 읽지 못했습니다.") }
+        guard var config = readConfig() else { return "~/.claude.json을 읽지 못했습니다." }
         item[Self.loginKey] = login
         config[Self.accountKey] = account
         do {
             try credentials.write(JSONSerialization.data(withJSONObject: item))
         } catch {
-            return .failed("CLI의 키체인 항목을 쓰지 못했습니다.")
+            return "CLI의 키체인 항목을 쓰지 못했습니다."
         }
         do {
             try writeConfig(config)
         } catch {
             // Put the item back as it was, removing it when the switch created it.
             if let previousItem { try? credentials.write(previousItem) } else { try? credentials.delete() }
-            return .failed("~/.claude.json을 쓰지 못했습니다.")
+            return "~/.claude.json을 쓰지 못했습니다."
         }
-        return .moved
+        return nil
+    }
+
+    /// A sign-in received for the account the CLI is on now also goes where the running CLI reads it, so it carries on
+    /// past the old sign-in's end. The old one is not saved first: it is the one being replaced.
+    func putInPlaceIfCurrent(_ entry: CLISignInEntry) throws {
+        guard let identity = entry.identity, current().identity == identity else { return }
+        let locked = "Claude Code가 로그인을 잠가 두고 있어 받은 CLI 로그인을 넣지 못했습니다. 다시 로그인해 주세요."
+        if case .failed(let reason) = underLocks(locked: locked, {
+            // Another sign-in may have moved the CLI while this waited for the locks: that one stays.
+            guard current().identity == identity else { return .alreadyThere }
+            return install(login: entry.login, account: entry.account).map(CLIFollow.failed) ?? .moved
+        }) {
+            throw RotaError(reason)
+        }
     }
 
     public func forget(_ accountId: String) { saved.delete(accountId) }

@@ -59,7 +59,7 @@ public enum DesktopSignIn {
         if let rejected = account.signInRejectedAt { return .rejected(at: Date(timeIntervalSince1970: rejected / 1000)) }
         guard let expires = expiresAt(account.signIn) else { return .ok }
         if expires <= now { return .expired(at: expires) }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: expires)).day ?? 0
+        let days = SignInDays.left(from: now, to: expires, calendar: calendar)
         return days <= warningDays ? .expiring(expiresAt: expires, daysLeft: days) : .ok
     }
 
@@ -68,14 +68,14 @@ public enum DesktopSignIn {
         accounts.filter { state(of: $0, current: current, now: now).isUsable }
     }
 
-    /// The command line's mark: "로그인 3일 남음 (12월 26일)", "로그인 만료 (12월 7일)"; nil for `ok`.
+    /// The command line's mark: "데스크톱 로그인 3일 남음 (12월 26일)", "데스크톱 로그인 만료 (12월 7일)"; nil for `ok`.
     public static func mark(_ state: DesktopSignInState, timeZone: TimeZone = .current) -> String? {
         switch state {
         case .ok: return nil
         case .expiring(let at, let days):
-            return days == 0 ? "로그인 오늘 만료 (\(UsageText.day(at, timeZone: timeZone)))"
-                : "로그인 \(days)일 남음 (\(UsageText.day(at, timeZone: timeZone)))"
-        case .expired(let at), .rejected(let at): return "로그인 만료 (\(UsageText.day(at, timeZone: timeZone)))"
+            return days == 0 ? "데스크톱 로그인 오늘 만료 (\(UsageText.day(at, timeZone: timeZone)))"
+                : "데스크톱 로그인 \(days)일 남음 (\(UsageText.day(at, timeZone: timeZone)))"
+        case .expired(let at), .rejected(let at): return "데스크톱 로그인 만료 (\(UsageText.day(at, timeZone: timeZone)))"
         }
     }
 
@@ -116,33 +116,79 @@ public final class SignInNoticeStore: @unchecked Sendable {
 }
 
 public enum SignInNotices {
-    /// The expiring and expired notices due now, and what has been sent once they go out. Accounts no longer saved
-    /// drop out of the record. A rejected sign-in sends nothing here: the failed switch already told the person.
+    /// One kind of news about a sign-in: the same kind for several accounts in one check goes out as one notice.
+    enum Kind: Hashable {
+        case desktopExpiring, desktopExpired, desktopMissing, cliExpiring, cliExpired, cliAccountExpired, cliMissing
+
+        /// The title for two or more accounts: "CLI 로그인 3개가 곧 만료됩니다".
+        func groupTitle(_ count: Int) -> String {
+            switch self {
+            case .desktopExpiring: "데스크톱 로그인 \(count)개가 곧 만료됩니다"
+            case .desktopExpired: "데스크톱 로그인 \(count)개가 만료됐습니다"
+            case .desktopMissing: "데스크톱 로그인 \(count)개가 없습니다"
+            case .cliExpiring: "CLI 로그인 \(count)개가 곧 만료됩니다"
+            case .cliExpired, .cliAccountExpired: "CLI 로그인 \(count)개가 만료됐습니다"
+            case .cliMissing: "CLI 로그인 \(count)개가 없습니다"
+            }
+        }
+    }
+
+    /// The notices due now and what has been sent once they go out (docs/specs/sign-in-needed/spec.md). Expiring and
+    /// expired go out once per account, part, and end; missing once per account and part, forgotten once a sign-in is
+    /// saved. Accounts no longer saved drop out of the record. A rejected sign-in sends nothing here: the failed switch
+    /// already told the person. `cli` nil leaves the CLI out; `cliAccount` is the account the CLI is on now; `adding` is
+    /// an account being added, which is not told its sign-in is missing.
     public static func due(accounts: [SavedAccount], current: String?, now: Date, sent: [String: Set<String>],
+                           cli: CLISignIns? = nil, cliAccount: String? = nil, adding: String? = nil,
                            calendar: Calendar = .current) -> (notices: [Notice], sent: [String: Set<String>]) {
         let names = displayNames(accounts)
-        var notices: [Notice] = []
+        var found: [(kind: Kind, notice: Notice, names: [String])] = []
         var after: [String: Set<String>] = [:]
+        func add(_ kind: Kind, _ notice: Notice, _ name: String) {
+            if let i = found.firstIndex(where: { $0.kind == kind }) { found[i].names.append(name) } else { found.append((kind, notice, [name])) }
+        }
         for account in sortedByName(accounts) {
             let id = account.accountId
             var keys = sent[id] ?? []
             let name = names[id] ?? id
-            let key: String?, notice: Notice?
-            switch DesktopSignIn.state(of: account, current: current, now: now, calendar: calendar) {
-            case .expiring(let at, let days):
-                key = "expiring:\(Int(at.timeIntervalSince1970))"
-                notice = Notices.signInExpiring(name, daysLeft: days, lastSaved: Date(timeIntervalSince1970: account.savedAt / 1000))
-            case .expired(let at):
-                key = "expired:\(Int(at.timeIntervalSince1970))"
-                notice = Notices.signInExpired(name)
-            case .ok, .rejected:
-                key = nil; notice = nil
-            }
-            if let key, let notice, !keys.contains(key) {
+            func once(_ key: String, _ kind: Kind, _ notice: Notice) {
+                guard !keys.contains(key) else { return }
                 keys.insert(key)
-                notices.append(notice)
+                add(kind, notice, name)
+            }
+            let desktopSaved = account.signIn.hasTokens && account.signIn.hasSessionKey
+            if !desktopSaved && id != current {
+                if id != adding { once("desktop-missing", .desktopMissing, Notices.desktopSignInMissing(name)) }
+            } else {
+                keys.remove("desktop-missing")
+                switch DesktopSignIn.state(of: account, current: current, now: now, calendar: calendar) {
+                case .expiring(let at, let days):
+                    once("expiring:\(Int(at.timeIntervalSince1970))", .desktopExpiring,
+                         Notices.signInExpiring(name, daysLeft: days, lastSaved: Date(timeIntervalSince1970: account.savedAt / 1000)))
+                case .expired(let at):
+                    once("expired:\(Int(at.timeIntervalSince1970))", .desktopExpired, Notices.signInExpired(name))
+                case .ok, .rejected: break
+                }
+            }
+            if let cli {
+                let state = cli.state(of: id, now: now, calendar: calendar)
+                if state != .missing { keys.remove("cli-missing") }
+                switch state {
+                case .expiring(let at, let days):
+                    once("cli-expiring:\(Int(at.timeIntervalSince1970))", .cliExpiring, Notices.cliSignInExpiring(name, daysLeft: days, endsAt: at))
+                case .expired(let at):
+                    once("cli-expired:\(Int(at.timeIntervalSince1970))", id == cliAccount ? .cliAccountExpired : .cliExpired,
+                         Notices.cliSignInExpired(name, cliIsOnIt: id == cliAccount))
+                case .missing:
+                    if id != adding { once("cli-missing", .cliMissing, Notices.cliSignInMissing(name)) }
+                case .ok: break
+                }
             }
             if !keys.isEmpty { after[id] = keys }
+        }
+        let notices = found.map { item in
+            item.names.count == 1 ? item.notice
+                : Notice(title: item.kind.groupTitle(item.names.count), body: item.names.joined(separator: ", "), opens: .panel)
         }
         return (notices, after)
     }

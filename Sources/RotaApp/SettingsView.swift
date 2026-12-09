@@ -176,13 +176,26 @@ private struct AccountLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             desktop.frame(width: 86)
             Group {
-                if row.cliSaved {
+                switch row.cli {
+                case .saved:
                     Image(systemName: "checkmark").accessibilityLabel("CLI 로그인 저장됨")
-                } else {
+                case .missing:
                     Button("로그인 필요", action: receive)
                         .buttonStyle(.link).font(.system(size: 11, weight: .semibold))
                         .disabled(busy)
                         .help("이 계정의 CLI 로그인을 받습니다.")
+                case .expiring(let text, let help):
+                    Button(action: receive) {
+                        Text(text).font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain).disabled(busy).help(help)
+                    .accessibilityLabel("CLI 로그인 \(text), 다시 로그인")
+                case .expired(let help):
+                    Button(action: receive) {
+                        Text("만료").font(.system(size: 12, weight: .semibold)).foregroundStyle(.red).underline()
+                    }
+                    .buttonStyle(.plain).disabled(busy).help(help)
+                    .accessibilityLabel("CLI 로그인 만료, 다시 로그인")
                 }
             }
             .frame(width: 80)
