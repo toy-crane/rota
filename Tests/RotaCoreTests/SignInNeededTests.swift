@@ -278,6 +278,18 @@ struct CLISignInSwitchTests {
         #expect(statusText.contains("\(names[B]!)  CLI 로그인 만료 (\(day))"))
     }
 
+    // AC11: a fine sign-in still reports when it ends.
+    @Test func theJSONCarriesTheEndOfAFineSignInToo() async throws {
+        let (x, _, _) = try CLIFixture.twoAccountsWithCLI()
+        try x.cliSignIn(A, token: "A", endsAt: later)
+        x.cli.saveCurrent()
+        let status = (try JSONSerialization.jsonObject(with: Data(await AgentCommand.run(["status", "--json"],
+                       context(x, sent: Locked([]))).text.utf8)) as? [String: Any]) ?? [:]
+        let a = (status["cliSignIns"] as? [[String: Any]])?.first { $0["accountId"] as? String == A }
+        #expect(a?["state"] as? String == "ok")
+        #expect(a?["expiresAt"] as? String == AgentCommand.iso(Date(timeIntervalSince1970: (later.timeIntervalSince1970 * 1000).rounded(.down) / 1000)))
+    }
+
     // AC7: a switch to an account whose CLI sign-in ended says the CLI stayed and where to sign in again.
     @Test func switchingToAnAccountWhoseCLISignInEndedSaysTheCLIStayed() async throws {
         let x = try threeAccounts()

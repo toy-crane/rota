@@ -288,7 +288,7 @@ public enum AgentCommand {
                     row["cli"] = cli == a.identity
                     row["cliSignInSaved"] = cliSignIns?.saved.contains(a.accountId) ?? false
                 }
-                if let state = cliSignIn(a) { row["cliSignIn"] = cliSignInJSON(state) }
+                if let state = cliSignIn(a) { row["cliSignIn"] = cliSignInJSON(state, endsAt: cliSignIns?.expiries[a.accountId]) }
                 return row
             }], code: Exit.success)
         }
@@ -350,7 +350,7 @@ public enum AgentCommand {
             ]
             if let cliSignIns {
                 body["cliSignIns"] = sortedByName(accounts).map { a -> [String: Any] in
-                    cliSignInJSON(cliSignIns.state(of: a.accountId, now: now))
+                    cliSignInJSON(cliSignIns.state(of: a.accountId, now: now), endsAt: cliSignIns.expiries[a.accountId])
                         .merging(["name": names[a.accountId] ?? a.accountId, "accountId": a.accountId]) { $1 }
                 }
             }
@@ -529,9 +529,9 @@ public enum AgentCommand {
         return marks.isEmpty ? "" : "  " + marks.joined(separator: " · ")
     }
 
-    /// `state` (ok, expiring, expired, missing) and `expiresAt`.
-    static func cliSignInJSON(_ state: CLISignInState) -> [String: Any] {
-        var body: [String: Any] = ["state": state.code, "expiresAt": state.expiresAt.map(iso) ?? NSNull()]
+    /// `state` (ok, expiring, expired, missing) and `expiresAt`, the sign-in's end whatever its state.
+    static func cliSignInJSON(_ state: CLISignInState, endsAt: Date?) -> [String: Any] {
+        var body: [String: Any] = ["state": state.code, "expiresAt": endsAt.map(iso) ?? NSNull()]
         if case .expiring(_, let days) = state { body["daysLeft"] = days }
         return body
     }
