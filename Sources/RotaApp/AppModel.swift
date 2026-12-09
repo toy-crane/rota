@@ -30,7 +30,8 @@ final class AppModel {
     private(set) var launchAtLogin = false
     private(set) var commandLineInstalled = false
     private(set) var cliState: CLIState?
-    private(set) var cliSaved: Set<String> = []
+    /// Which accounts have a saved CLI sign-in and when each ends, read when the CLI is refreshed.
+    private(set) var cliSignIns = CLISignIns()
     private(set) var now = Date()
     private(set) var menuBarContent = MenuBarContent.load()
     /// Receiving one account's CLI sign-in, shown in the Accounts tab.
@@ -72,7 +73,7 @@ final class AppModel {
     var panel: PanelState {
         PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
     }
-    var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSaved, now: now) }
+    var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSignIns.saved, now: now) }
     /// A switch, an account add, or an update about to quit the app: no new switch may start.
     var isBusy: Bool { phase != .idle || updater.isInstalling }
     var menuBar: MenuBarLabel {
@@ -194,7 +195,7 @@ final class AppModel {
     func refreshCLI() {
         cli.saveCurrent()
         cliState = cli.current()
-        cliSaved = cli.accountsWithSavedSignIn()
+        cliSignIns = cli.signIns()
     }
 
     private func fillNames(id: String, org: String, signIn: SignIn) async {
@@ -408,15 +409,18 @@ final class AppModel {
         if id == current?.account { removedSignedIn = id }
         try? store.remove(id)
         cli.forget(id)
-        cliSaved.remove(id)
+        cliSignIns.saved.remove(id)
         usage[id] = nil
         tick()
     }
 
-    /// Sends each expiring and expired notice once per account and expiry, remembered across launches.
+    /// Sends each expiring, expired, and missing sign-in notice once, remembered across launches. The account being
+    /// added is not told its CLI sign-in is missing while it is being received.
     private func notifySignInExpiry() {
         let sent = signInNotices.load()
-        let due = SignInNotices.due(accounts: accounts, current: current?.account, now: now, sent: sent)
+        let adding = cliSignIn?.stage.isActive == true ? cliSignIn?.accountId : nil
+        let due = SignInNotices.due(accounts: accounts, current: current?.account, now: now, sent: sent,
+                                    cli: cliSignIns, cliAccount: cliState?.identity?.account, adding: adding)
         guard due.sent != sent else { return }
         signInNotices.save(due.sent)
         due.notices.forEach(notifier.post)

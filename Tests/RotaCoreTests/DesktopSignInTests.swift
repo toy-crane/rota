@@ -77,20 +77,20 @@ struct DesktopSignInTests {
 
         let first = SignInNotices.due(accounts: accounts, current: A, now: now, sent: [:], calendar: calendar)
         #expect(first.notices == [
-            Notice(title: "ODD · toycrane 로그인이 3일 뒤 만료됩니다", body: "11월 30일 뒤로 이 계정을 쓰지 않았습니다.", opens: .accounts),
-            Notice(title: "ODD · toycrane4 로그인이 만료됐습니다", body: "다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.", opens: .accounts),
+            Notice(title: "ODD · toycrane 데스크톱 로그인이 3일 뒤 만료됩니다", body: "11월 30일 뒤로 이 계정을 쓰지 않았습니다.", opens: .panel),
+            Notice(title: "ODD · toycrane4 데스크톱 로그인이 만료됐습니다", body: "다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.", opens: .panel),
         ])
         #expect(SignInNotices.due(accounts: accounts, current: A, now: now, sent: first.sent, calendar: calendar).notices.isEmpty)
 
         // Three days on, toycrane has expired: a new condition, one more notice.
         let later = Self.date(2026, 12, 27)
         let second = SignInNotices.due(accounts: accounts, current: A, now: later, sent: first.sent, calendar: calendar)
-        #expect(second.notices.map(\.title) == ["ODD · toycrane 로그인이 만료됐습니다"])
+        #expect(second.notices.map(\.title) == ["ODD · toycrane 데스크톱 로그인이 만료됐습니다"])
 
         // Signed in again: a new expiry counts afresh; a removed account leaves the record.
         let renewed = [accounts[0], account(B, email: "toycrane@x", expires: Self.date(2027, 1, 2))]
         let third = SignInNotices.due(accounts: renewed, current: A, now: Self.date(2026, 12, 28), sent: second.sent, calendar: calendar)
-        #expect(third.notices.map(\.title) == ["ODD · toycrane 로그인이 5일 뒤 만료됩니다"])
+        #expect(third.notices.map(\.title) == ["ODD · toycrane 데스크톱 로그인이 5일 뒤 만료됩니다"])
         #expect(third.sent[C] == nil)
     }
 
@@ -101,7 +101,7 @@ struct DesktopSignInTests {
 
     @Test func noticeCopyFollowsThePrototype() {
         #expect(Notices.signInExpiring("ODD · toycrane", daysLeft: 0, lastSaved: Self.date(2026, 11, 30), timeZone: Self.seoul).title
-                == "ODD · toycrane 로그인이 오늘 만료됩니다")
+                == "ODD · toycrane 데스크톱 로그인이 오늘 만료됩니다")
         #expect(Notices.autoSwitchRejected("ODD · toycrane4") == Notice(
             title: "자동 전환하지 못했습니다",
             body: "Claude가 ODD · toycrane4 로그인을 받지 않았습니다. 다시 로그인하기 전까지 이 계정으로 전환하지 않습니다.",
@@ -324,7 +324,7 @@ struct DesktopSignInCommandTests {
 
         let text = await AgentCommand.run(["accounts"], context(f, requests, now: now)).text
         let line = try #require(text.split(separator: "\n").first { $0.contains("toycrane4") })
-        #expect(line.hasSuffix("로그인 만료 (\(day))"))
+        #expect(line.hasSuffix("데스크톱 로그인 만료 (\(day))"))
         #expect(!(text.split(separator: "\n").first { $0.contains("toycrane1") } ?? "").contains("로그인"))
 
         let accounts = json(await AgentCommand.run(["accounts", "--json"], context(f, requests, now: now)).text)["accounts"] as? [[String: Any]] ?? []
@@ -337,6 +337,6 @@ struct DesktopSignInCommandTests {
         #expect(signIns.first { $0["accountId"] as? String == B }?["state"] as? String == "expired")
         #expect(signIns.first { $0["accountId"] as? String == A }?["state"] as? String == "ok")
         let statusText = await AgentCommand.run(["status"], context(f, requests, now: now)).text
-        #expect(statusText.contains("toycrane4  로그인 만료 (\(day))"))
+        #expect(statusText.contains("toycrane4  데스크톱 로그인 만료 (\(day))"))
     }
 }

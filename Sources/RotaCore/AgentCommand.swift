@@ -275,9 +275,10 @@ public enum AgentCommand {
         let names = displayNames(accounts)
         let current = ClaudeLog.current(context.claude.log)?.account
         let cli = context.cli?.current().identity
-        let cliSaved = context.cli?.accountsWithSavedSignIn() ?? []
+        let cliSignIns = context.cli?.signIns()
         let now = context.now()
         func signIn(_ a: SavedAccount) -> DesktopSignInState { DesktopSignIn.state(of: a, current: current, now: now) }
+        func cliSignIn(_ a: SavedAccount) -> CLISignInState? { cliSignIns?.state(of: a.accountId, now: now) }
         if options.json {
             return json(["accounts": accounts.map { a -> [String: Any] in
                 var row: [String: Any] = ["name": names[a.accountId] ?? a.accountId, "email": a.email ?? NSNull(),
@@ -285,16 +286,17 @@ public enum AgentCommand {
                                           "desktopSignIn": signInJSON(a, signIn(a))]
                 if context.cli != nil {
                     row["cli"] = cli == a.identity
-                    row["cliSignInSaved"] = cliSaved.contains(a.accountId)
+                    row["cliSignInSaved"] = cliSignIns?.saved.contains(a.accountId) ?? false
                 }
+                if let state = cliSignIn(a) { row["cliSignIn"] = cliSignInJSON(state) }
                 return row
             }], code: Exit.success)
         }
         guard !accounts.isEmpty else { return AgentOutput(text: "저장된 계정이 없습니다.", code: Exit.success) }
         let lines = accounts.map { a in
-            let marks = context.cli == nil ? "" : (cli == a.identity ? "  [CLI]" : "") + (cliSaved.contains(a.accountId) ? "" : "  (CLI 로그인 없음)")
-            let expiry = DesktopSignIn.mark(signIn(a)).map { "  \($0)" } ?? ""
-            return "\(a.accountId == current ? "●" : " ") \(names[a.accountId] ?? a.accountId)  \(a.email ?? "-")  \(a.accountId)\(marks)\(expiry)"
+            let marks = context.cli != nil && cli == a.identity ? "  [CLI]" : ""
+            return "\(a.accountId == current ? "●" : " ") \(names[a.accountId] ?? a.accountId)  \(a.email ?? "-")  \(a.accountId)\(marks)"
+                + signInMarks(signIn(a), cliSignIn(a))
         }
         let legend = context.cli == nil ? "● Claude 데스크톱이 로그인한 계정"
             : "● Claude 데스크톱이 로그인한 계정  [CLI] Claude Code CLI가 로그인한 계정. 전환은 CLI 로그인이 있는 계정으로만 CLI를 옮깁니다."
@@ -308,7 +310,8 @@ public enum AgentCommand {
         let current = ClaudeLog.current(context.claude.log)
         let signedIn = current.map { names[$0.account] ?? "저장하지 않은 계정 \($0.account.prefix(8))" }
         let cliState = context.cli?.current()
-        let cliSaved = context.cli?.accountsWithSavedSignIn() ?? []
+        let cliSignIns = context.cli?.signIns()
+        let cliSaved = cliSignIns?.saved ?? []
         let cliText: String? = cliState.map {
             switch $0 {
             case .signedOut: return "로그아웃됨"
@@ -323,9 +326,11 @@ public enum AgentCommand {
             if let id = cliState.identity { object["accountId"] = id.account; object["name"] = cliText ?? NSNull() }
             cliJSON = object
         }
-        let keeper = keeperReport(context, accounts: accounts, current: current?.account, cliSaved: cliSaved, facts: facts)
         let now = context.now()
+        let keeper = keeperReport(context, accounts: accounts, current: current?.account,
+                                  cliSaved: cliSignIns?.usable(now: now) ?? [], facts: facts)
         func signIn(_ a: SavedAccount) -> DesktopSignInState { DesktopSignIn.state(of: a, current: current?.account, now: now) }
+        func cliSignIn(_ a: SavedAccount) -> CLISignInState? { cliSignIns?.state(of: a.accountId, now: now) }
         if options.json {
             var body: [String: Any] = [
                 "cli": cliJSON,
@@ -343,6 +348,12 @@ public enum AgentCommand {
                 },
                 "syncPreview": facts.syncPreview,
             ]
+            if let cliSignIns {
+                body["cliSignIns"] = sortedByName(accounts).map { a -> [String: Any] in
+                    cliSignInJSON(cliSignIns.state(of: a.accountId, now: now))
+                        .merging(["name": names[a.accountId] ?? a.accountId, "accountId": a.accountId]) { $1 }
+                }
+            }
             if let keeper { body["autoSwitch"] = keeper.autoSwitch; body["remoteControl"] = keeper.remoteControl }
             return json(body, code: Exit.success)
         }
@@ -353,9 +364,7 @@ public enum AgentCommand {
         if let cliText { lines.append("CLI: \(cliText)") }
         lines.append("저장된 계정 \(accounts.count)개:")
         lines += accounts.map {
-            let cliMark = context.cli == nil ? "" : (cliSaved.contains($0.accountId) ? "" : "  (CLI 로그인이 없어 이 계정으로 전환해도 CLI는 그대로입니다)")
-            let expiry = DesktopSignIn.mark(signIn($0)).map { "  \($0)" } ?? ""
-            return "  \($0.accountId == current?.account ? "●" : " ") \(names[$0.accountId] ?? $0.accountId)\(cliMark)\(expiry)"
+            "  \($0.accountId == current?.account ? "●" : " ") \(names[$0.accountId] ?? $0.accountId)" + signInMarks(signIn($0), cliSignIn($0))
         }
         lines += ["2분 안에 일한 세션: \(facts.workingSessions)개",
                   "지금 전환하면 맞출 세션: \(facts.syncPreview)"]
@@ -419,7 +428,12 @@ public enum AgentCommand {
             let current = ClaudeLog.current(context.claude.log)?.account
             let results = await context.usage.read(accounts, current: current, refresh: false, now: context.now())
             let known = results.compactMapValues { try? $0.get().usage }
-            let usable = DesktopSignIn.usable(accounts, current: current, now: context.now())
+            // An account whose CLI sign-in has ended is passed over, as the automatic switch does.
+            let cliSignIns = context.cli?.signIns()
+            let usable = DesktopSignIn.usable(accounts, current: current, now: context.now()).filter { a in
+                if case .expired? = cliSignIns?.state(of: a.accountId, now: context.now()) { return false }
+                return true
+            }
             guard let best = BestAccount.pick(from: usable, current: current, usage: known) else {
                 return refused("여유 있는 다른 계정이 없습니다. 모두 한도에 닿았거나 사용량을 가져오지 못했습니다.",
                                refusal: nil, options)
@@ -447,6 +461,14 @@ public enum AgentCommand {
             return options.json ? json(body, code: Exit.refused) : AgentOutput(text: message, code: Exit.refused)
         }
         if !signIn.isUsable { return expiredRefusal() }
+        // A CLI sign-in that has ended is not put in the CLI: say where the CLI stays and where to sign in again.
+        var cliStayed: [String] = []
+        if let cliAccounts = context.cli, case .expired(let at) = cliAccounts.signIns().state(of: target.accountId, now: context.now()),
+           let cliNow = cliAccounts.current().identity, cliNow != target.identity {
+            let stays = accounts.first { $0.identity == cliNow }.map { names[$0.accountId] ?? $0.accountId } ?? "저장하지 않은 계정 \(cliNow.account.prefix(8))"
+            cliStayed = ["CLI 로그인이 \(UsageText.day(at))에 만료돼 CLI는 \(stays)에 남았습니다.",
+                         "rota 메뉴의 로그인 필요에서 이 계정의 CLI에 다시 로그인해 주세요."]
+        }
         let request = ControlRequest(accountId: target.accountId, force: options.force,
                                      insideDesktop: context.environment["CLAUDE_CODE_ENTRYPOINT"] == "claude-desktop")
         func out(_ result: String, _ message: String, _ code: Int32, _ extra: [String: Any] = [:]) -> AgentOutput {
@@ -466,7 +488,7 @@ public enum AgentCommand {
                 if let error = response.error {
                     return out("failed", "\(name) 계정으로 전환하지 못했습니다: \(error)", Exit.error, ["error": error])
                 }
-                return out("switched", "\(name) 계정으로 전환했습니다.", Exit.success)
+                return out("switched", (["\(name) 계정으로 전환했습니다."] + cliStayed).joined(separator: "\n"), Exit.success)
             }
         case .failure(.unreachable):
             return out("unreachable", "rota 메뉴 막대 앱에 닿지 못했거나 켜지 못했습니다.", Exit.unreachable)
@@ -500,6 +522,19 @@ public enum AgentCommand {
     }
 
     static func iso(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
+
+    /// The marks after an account's line, Desktop first: "  데스크톱 로그인 만료 (12월 7일) · CLI 로그인 없음"; empty when both are fine.
+    static func signInMarks(_ desktop: DesktopSignInState, _ cli: CLISignInState?) -> String {
+        let marks = [DesktopSignIn.mark(desktop), cli.flatMap { CLISignIn.mark($0) }].compactMap { $0 }
+        return marks.isEmpty ? "" : "  " + marks.joined(separator: " · ")
+    }
+
+    /// `state` (ok, expiring, expired, missing) and `expiresAt`.
+    static func cliSignInJSON(_ state: CLISignInState) -> [String: Any] {
+        var body: [String: Any] = ["state": state.code, "expiresAt": state.expiresAt.map(iso) ?? NSNull()]
+        if case .expiring(_, let days) = state { body["daysLeft"] = days }
+        return body
+    }
 
     /// `state` (ok, expiring, expired, rejected), `expiresAt`, and `rejectedAt` for a rejected sign-in.
     static func signInJSON(_ account: SavedAccount, _ state: DesktopSignInState) -> [String: Any] {

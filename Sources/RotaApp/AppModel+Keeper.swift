@@ -208,7 +208,7 @@ extension AppModel {
         keeperState = state
         func decide(working: Int) -> AutoSwitchDecision {
             rules.decide(state: state, now: now, current: current?.account, accounts: accounts, usage: readings,
-                         cliSaved: cliSaved, working: working, busy: isBusy || keeper.supervisor.isRestarting)
+                         cliSaved: cliSignIns.usable(now: now), working: working, busy: isBusy || keeper.supervisor.isRestarting)
         }
         var result = decide(working: 0)
         // Counting working sessions reads many files: only when a switch would otherwise start.
