@@ -431,8 +431,15 @@ final class AppModel {
     private func notifySignInExpiry() {
         let sent = signInNotices.load()
         let adding = cliSignIn?.stage.isActive == true ? cliSignIn?.accountId : nil
-        let due = SignInNotices.due(accounts: accounts, current: current?.account, now: now, sent: sent,
-                                    cli: cliSignIns, cliAccount: cliState?.identity?.account, adding: adding)
+        func due() -> (notices: [Notice], sent: [String: Set<String>]) {
+            SignInNotices.due(accounts: accounts, current: current?.account, now: now, sent: sent,
+                              cli: cliSignIns, cliAccount: cliState?.identity?.account, adding: adding)
+        }
+        // What was read at the last refresh may be old (none yet at launch, or a `/login` in a terminal since):
+        // read the CLI again before telling anyone.
+        guard !due().notices.isEmpty else { return }
+        refreshCLI()
+        let due = due()
         guard due.sent != sent else { return }
         signInNotices.save(due.sent)
         due.notices.forEach(notifier.post)
