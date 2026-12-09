@@ -293,3 +293,102 @@ struct CLISignInSwitchTests {
                                 cliSaved: usable, now: Date()) == nil)
     }
 }
+
+/// The panel's "로그인 필요" section, the other-account row's "데스크톱 만료", the settings window's CLI column, and the
+/// switch confirmation, all from the prototype's situation on 2026-12-23 10:12 in Seoul.
+@Suite("Sign-in needed screens")
+struct SignInNeededScreenTests {
+    static let seoul = DesktopSignInTests.seoul
+    var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = Self.seoul; return c }
+    let now = DesktopSignInTests.date(2026, 12, 23, 10, 12)
+    func date(_ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0) -> Date { DesktopSignInTests.date(2026, m, d, h, min) }
+    static let D = "dddddddd-0000-4000-8000-000000000004"
+    static let E = "eeeeeeee-0000-4000-8000-000000000005"
+
+    /// toycrane: CLI ended 12월 21일. toycrane1: Desktop 3 days left. toycrane2 (current): CLI 5 days left.
+    /// toycrane3: no CLI sign-in. toycrane4: Desktop ended 12월 7일, CLI ended 12월 19일.
+    func situation() -> (accounts: [SavedAccount], cli: CLISignIns) {
+        let make = DesktopSignInTests()
+        let accounts = [make.account(A, email: "toycrane@x", expires: nil),
+                        make.account(B, email: "toycrane1@x", expires: date(12, 26, 19, 51)),
+                        make.account(C, email: "toycrane2@x", expires: nil),
+                        make.account(Self.D, email: "toycrane3@x", expires: nil),
+                        make.account(Self.E, email: "toycrane4@x", expires: date(12, 7, 13, 38))]
+        let cli = CLISignIns(saved: [A, B, C, Self.E],
+                             expiries: [A: date(12, 21), C: date(12, 28, 8, 40), Self.E: date(12, 19)])
+        return (accounts, cli)
+    }
+
+    func panel(cliBusy: String? = nil, cli: CLISignIns? = nil) -> PanelState {
+        let s = situation()
+        return PanelState.make(accounts: s.accounts, current: Identity(account: C, org: ClaudeFixture.org), usage: [:], phase: .idle,
+                               now: now, cliSignIns: cli ?? s.cli, cliBusy: cliBusy, timeZone: Self.seoul)
+    }
+
+    // AC1, AC2: every account needing a hand, in name order, with each part's own cell; the current one included.
+    @Test func theSectionListsEachAccountWithADesktopAndACLICell() {
+        let rows = panel().signInNeeded
+        #expect(rows.map(\.name) == ["ODD · toycrane", "ODD · toycrane1", "ODD · toycrane2", "ODD · toycrane3", "ODD · toycrane4"])
+        #expect(rows.map(\.isCurrent) == [false, false, true, false, false])
+        #expect(rows.map(\.desktop.text) == ["✓", "3일", "✓", "✓", "만료"])
+        #expect(rows.map(\.cli.text) == ["만료", "✓", "5일", "로그인", "만료"])
+        #expect(rows.map(\.cli.look) == [.expired, .ok, .expiring, .missing, .expired])
+        #expect(rows[0].cli.help == "CLI 로그인이 12월 21일에 만료됐습니다. 누르면 브라우저에서 다시 로그인합니다.")
+        #expect(rows[2].cli.help == "12월 28일 08:40에 만료됩니다. 누르면 브라우저에서 다시 로그인합니다.")
+        #expect(rows[3].cli.help == "이 계정의 CLI 로그인을 받지 않았습니다. 누르면 브라우저에서 로그인합니다.")
+        #expect(rows[1].desktop.help == "12월 26일 19:51에 만료됩니다. 11월 30일 뒤로 쓰지 않았습니다. 누르면 다시 로그인합니다.")
+        #expect(rows[4].desktop.help == "데스크톱 로그인이 12월 7일에 만료됐습니다. 누르면 다시 로그인합니다.")
+        #expect(rows[0].desktop.isClickable == false && rows[0].cli.isClickable)
+    }
+
+    @Test func aSignInEndingTodayReadsToday() {
+        let cli = CLISignIns(saved: [A, B, C, Self.D, Self.E], expiries: [C: date(12, 23, 22)])
+        #expect(panel(cli: cli).signInNeeded.first { $0.id == C }?.cli.text == "오늘")
+    }
+
+    // AC3: the CLI cell being received shows progress and cancel; others stay as they were.
+    @Test func theCLICellBeingReceivedShowsProgress() {
+        let rows = panel(cliBusy: A).signInNeeded
+        #expect(rows.first { $0.id == A }?.cli.look == .busy)
+        #expect(rows.first { $0.id == Self.D }?.cli.look == .missing)
+    }
+
+    // AC6: nothing needing a hand, no section.
+    @Test func theSectionIsGoneWhenNothingNeedsAHand() {
+        let s = situation()
+        let fine = PanelState.make(accounts: [s.accounts[0], s.accounts[2]], current: Identity(account: C, org: ClaudeFixture.org),
+                                   usage: [:], phase: .idle, now: now, cliSignIns: CLISignIns(saved: [A, C]), timeZone: Self.seoul)
+        #expect(fine.signInNeeded.isEmpty)
+    }
+
+    // AC5: an other account whose Desktop sign-in ended or is missing reads "데스크톱 만료" and signs in again on a click.
+    @Test func anOtherAccountWithoutAUsableDesktopSignInReadsDesktopExpired() {
+        let row = panel().others.first { $0.id == Self.E }!
+        #expect(row.loginExpired == "데스크톱 로그인이 12월 7일에 만료됐습니다. 누르면 다시 로그인합니다.")
+        #expect(panel().others.first { $0.id == B }?.loginExpired == nil)
+        #expect(SwitchDecision.onSelect(Self.E, current: Identity(account: C, org: ClaudeFixture.org), working: 0,
+                                        signIn: .expired(at: now)) == .signInAgain)
+    }
+
+    // AC1: the settings window's CLI column.
+    @Test func theSettingsCLIColumnShowsEachState() {
+        let s = situation()
+        let rows = SettingsAccountRow.make(accounts: s.accounts, current: Identity(account: C, org: ClaudeFixture.org), cli: s.cli,
+                                           now: now, timeZone: Self.seoul)
+        let cells = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.cli) })
+        #expect(cells[A] == .expired(help: "CLI 로그인이 12월 21일에 만료됐습니다. 누르면 브라우저에서 다시 로그인합니다."))
+        #expect(cells[B] == .saved)
+        #expect(cells[C] == .expiring(text: "5일 남음", help: "12월 28일 08:40에 만료됩니다. 누르면 브라우저에서 다시 로그인합니다."))
+        #expect(cells[Self.D] == .missing)
+    }
+
+    // Spec, switching: the confirmation says where the CLI stays.
+    @Test func theSwitchConfirmationSaysTheCLIStays() {
+        #expect(Alerts.confirmSwitch(to: "ODD · toycrane", working: 2, cliStaysOn: "ODD · toycrane2", cli: .expired(at: now)).message
+                == "Claude가 다시 시작되어 작업 중인 세션 2개가 멈춥니다. CLI 로그인이 만료돼 CLI는 ODD · toycrane2에 남습니다.")
+        #expect(Alerts.confirmSwitch(to: "ODD · toycrane3", working: 2, cliStaysOn: "ODD · toycrane2", cli: .missing).message
+                == "Claude가 다시 시작되어 작업 중인 세션 2개가 멈춥니다. CLI 로그인이 없어 CLI는 ODD · toycrane2에 남습니다.")
+        #expect(Alerts.confirmSwitch(to: "ODD · toycrane1", working: 2, cliStaysOn: "ODD · toycrane2", cli: .ok).message
+                == "Claude가 다시 시작되어 작업 중인 세션 2개가 멈춥니다.")
+    }
+}

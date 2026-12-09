@@ -41,6 +41,25 @@ func renderSnapshots(to folder: URL) {
         PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cli)
     }
 
+    // docs/specs/sign-in-needed/prototype.html: toycrane's CLI sign-in ended two days ago, toycrane1's Desktop one runs
+    // out in 3 days, the current toycrane2's CLI one in 5, toycrane3 has none, and toycrane4's both ended.
+    // Noon `days` from today, so the days left read the same at any hour.
+    func noon(_ days: Int) -> Date { Calendar.current.startOfDay(for: now).addingTimeInterval(Double(days) * 86_400 + 12 * 3600) }
+    let needed = [account(9, "toycrane"), expiring(account(1, "toycrane1"), in: noon(3).timeIntervalSince(now)), account(2, "toycrane2"),
+                  account(3, "toycrane3"), expiring(account(4, "toycrane4"), in: noon(-16).timeIntervalSince(now))]
+    let neededCLI = CLISignIns(saved: [id(9), id(1), id(2), id(4)],
+                               expiries: [id(9): noon(-2), id(2): noon(5), id(4): noon(-4)])
+    let neededCurrent = Identity(account: id(2), org: org)
+    let neededUsage: [String: UsageEntry] = [
+        id(9): UsageEntry(usage: Usage(session: bucket(0, nil), week: bucket(22, thursday))),
+        id(1): UsageEntry(usage: Usage(session: bucket(100, 40 * 60), week: bucket(20, thursday))),
+        id(2): UsageEntry(usage: Usage(session: bucket(12, 3 * 3600 + 240), week: bucket(41, thursday))),
+        id(3): UsageEntry(usage: Usage(session: bucket(5, nil), week: bucket(18, thursday))),
+    ]
+    func neededPanel(busy: String? = nil, cli: CLISignIns = neededCLI) -> PanelState {
+        PanelState.make(accounts: needed, current: neededCurrent, usage: neededUsage, phase: .idle, now: now, cliSignIns: cli, cliBusy: busy)
+    }
+
     var expandedUsage = usage
     let resetExpiry = Calendar.current.date(byAdding: .day, value: 6, to: now)!
     expandedUsage[id(1)] = UsageEntry(usage: Usage(session: bucket(42, 72 * 60), week: bucket(18, thursday),
@@ -56,6 +75,9 @@ func renderSnapshots(to folder: URL) {
         ("panel-cli-tag", AnyView(PanelView(state: panel(usage, cli: .account(Identity(account: id(2), org: org)))))),
         ("panel-update", AnyView(PanelView(state: panel(usage), update: "0.2.0"))),
         ("panel-login-expired", AnyView(PanelView(state: panel(usage, accounts: expiry)))),
+        ("panel-sign-in-needed", AnyView(PanelView(state: neededPanel()))),
+        ("panel-sign-in-needed-busy", AnyView(PanelView(state: neededPanel(busy: id(9))))),
+        ("panel-sign-in-needed-none", AnyView(PanelView(state: neededPanel(cli: CLISignIns(saved: Set(needed.map(\.accountId))))))),
         ("panel-empty", AnyView(PanelView(state: PanelState.make(accounts: [], current: nil, usage: [:], phase: .idle, now: now)))),
     ]
     // rota-keeper, as docs/specs/rota-ui-cleanup/prototype.html draws it: the present only, no switch news.
@@ -109,6 +131,8 @@ func renderSnapshots(to folder: URL) {
         ("settings-accounts-cli-sign-in", .accounts, SettingsState(rows: rows, cliSignIn: waiting, version: "0.1.0")),
         ("settings-general", .general, SettingsState(rows: rows, commandLineInstalled: true, version: "0.1.0", canCheckForUpdates: true)),
         ("settings-accounts-login-expiry", .accounts, SettingsState(rows: expiryRows, version: "0.1.0")),
+        ("settings-accounts-sign-in-needed", .accounts, SettingsState(
+            rows: SettingsAccountRow.make(accounts: needed, current: neededCurrent, cli: neededCLI, now: now), version: "0.1.0")),
         ("settings-accounts-many", .accounts, SettingsState(rows: manyRows, version: "0.1.0")),
         ("settings-accounts-empty", .accounts, SettingsState(rows: [], version: "0.1.0")),
         ("settings-general-no-cli", .general, SettingsState(rows: rows, commandLineInstalled: false, version: "0.1.0", canCheckForUpdates: true)),

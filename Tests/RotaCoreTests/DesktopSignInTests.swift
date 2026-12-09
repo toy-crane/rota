@@ -155,13 +155,13 @@ struct DesktopSignInTests {
 
     // MARK: screens
 
-    @Test func thePanelShowsAnExpiredAccountAndOpensTheSettingsWindowForIt() {
+    @Test func thePanelShowsAnExpiredAccountAndSignsItInAgain() {
         let accounts = [account(A, email: "toycrane2@x", expires: nil), account(B, email: "toycrane@x", expires: Self.date(2026, 12, 26)),
                         account(C, email: "toycrane4@x", expires: Self.date(2026, 12, 7, 13, 38))]
         let panel = PanelState.make(accounts: accounts, current: Identity(account: A, org: ClaudeFixture.org), usage: [:], phase: .idle, now: now)
         let expired = panel.rows.first { $0.id == C }!
         let expiring = panel.rows.first { $0.id == B }!
-        #expect(expired.loginExpired?.hasPrefix("로그인이 12월 7일에 만료됐습니다.") == true)
+        #expect(expired.loginExpired?.hasPrefix("데스크톱 로그인이 12월 7일에 만료됐습니다.") == true)
         #expect(expired.isDimmed)
         #expect(expiring.loginExpired == nil && !expiring.isDimmed)
 

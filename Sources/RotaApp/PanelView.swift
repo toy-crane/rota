@@ -7,6 +7,10 @@ struct PanelActions {
     var setFolder: (String, Bool) -> Void = { _, _ in }
     var chooseFolder: () -> Void = {}
     var removeFolder: (String) -> Void = { _ in }
+    /// The "로그인 필요" section: sign the account's Desktop in again, receive its CLI sign-in, or stop receiving it.
+    var signInDesktop: (String) -> Void = { _ in }
+    var signInCLI: (String) -> Void = { _ in }
+    var cancelCLISignIn: () -> Void = {}
     var openSettings: () -> Void = {}
     var checkForUpdates: () -> Void = {}
     var quit: () -> Void = {}
@@ -38,6 +42,10 @@ struct PanelView: View {
                 ForEach(state.others) { row in
                     OtherAccountRow(row: row, enabled: !row.isDisabled) { actions.select(row.id) }
                 }
+                PanelDivider()
+            }
+            if !state.signInNeeded.isEmpty {
+                SignInNeededSection(rows: state.signInNeeded, busy: state.busy, actions: actions)
                 PanelDivider()
             }
             if state.rows.isEmpty {
@@ -213,7 +221,7 @@ private struct OtherAccountRow: View {
                 if row.isTarget {
                     ProgressView().controlSize(.small)
                 } else if row.loginExpired != nil {
-                    Text("로그인 만료").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.red).lineLimit(1)
+                    Text("데스크톱 만료").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.red).lineLimit(1)
                 } else {
                     usage
                 }
@@ -228,7 +236,7 @@ private struct OtherAccountRow: View {
         .disabled(!enabled)
         .onHover { hovering = $0 }
         .help(row.loginExpired ?? row.failureReason ?? "")
-        .accessibilityLabel(row.loginExpired != nil ? "\(row.name), 로그인 만료"
+        .accessibilityLabel(row.loginExpired != nil ? "\(row.name), 데스크톱 만료"
                             : "\(row.name), 5H \(row.session.percent), WK \(row.week.percent)\(row.isAtLimit ? ", 한도에 도달" : "")")
     }
 
@@ -238,6 +246,88 @@ private struct OtherAccountRow: View {
         let week = Text(row.week.percent).foregroundStyle(row.week.atLimit ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
         return Text("\(session)\(Text(" · ").foregroundStyle(.secondary))\(week)")
             .font(.system(size: 12).monospacedDigit())
+    }
+}
+
+/// "로그인 필요 | 데스크톱 | CLI": each account whose Desktop or CLI sign-in needs a hand, with one cell per part
+/// (docs/decisions/sign-in-status.md). A cell that is not ✓ signs that part in again.
+private struct SignInNeededSection: View {
+    let rows: [SignInNeededRow]
+    let busy: Bool
+    let actions: PanelActions
+    static let desktopWidth: CGFloat = 62
+    static let cliWidth: CGFloat = 52
+
+    var body: some View {
+        let receiving = rows.contains { $0.cli.look == .busy }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text("로그인 필요").frame(maxWidth: .infinity, alignment: .leading)
+                Text("데스크톱").frame(width: Self.desktopWidth)
+                Text("CLI").frame(width: Self.cliWidth)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, PanelMetrics.inset)
+            .padding(.top, 7).padding(.bottom, 3)
+            ForEach(rows) { row in
+                HStack(spacing: 4) {
+                    Text(row.name)
+                        .font(.system(size: 12.5, weight: row.isCurrent ? .semibold : .regular))
+                        .lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    SignInCellView(cell: row.desktop, part: "데스크톱", enabled: !busy) { actions.signInDesktop(row.id) }
+                        .frame(width: Self.desktopWidth)
+                    SignInCellView(cell: row.cli, part: "CLI", enabled: !busy && !receiving,
+                                   cancel: actions.cancelCLISignIn) { actions.signInCLI(row.id) }
+                        .frame(width: Self.cliWidth)
+                }
+                .padding(.horizontal, PanelMetrics.inset)
+                .frame(height: 22)
+            }
+        }
+    }
+}
+
+/// A dim ✓, a secondary "N일", a red "만료", an accent "로그인", or a spinner with "취소".
+private struct SignInCellView: View {
+    let cell: SignInCell
+    let part: String
+    let enabled: Bool
+    var cancel: () -> Void = {}
+    let action: () -> Void
+
+    var body: some View {
+        switch cell.look {
+        case .ok:
+            Text("✓").font(.system(size: 12)).foregroundStyle(.tertiary).accessibilityLabel("\(part) 로그인 저장됨")
+        case .busy:
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Button("취소", action: cancel).buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.accentColor)
+            }
+            .accessibilityLabel("\(part) 로그인 받는 중")
+        case .expiring, .expired, .missing:
+            Button(action: action) {
+                Text(cell.text)
+                    .font(.system(size: 12, weight: cell.look == .expiring ? .medium : .semibold))
+                    .foregroundStyle(color)
+                    .underline()
+            }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
+            .help(cell.help ?? "")
+            .accessibilityLabel("\(part) 로그인 \(cell.text)")
+        }
+    }
+
+    private var color: AnyShapeStyle {
+        switch cell.look {
+        case .expired: AnyShapeStyle(Color.red)
+        case .missing: AnyShapeStyle(Color.accentColor)
+        default: AnyShapeStyle(.secondary)
+        }
     }
 }
 

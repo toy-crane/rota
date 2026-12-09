@@ -71,8 +71,8 @@ public struct AccountRow: Equatable, Sendable, Identifiable {
     public var isCLI = false
     /// Why usage is unavailable, shown on hover.
     public var failureReason: String?
-    /// The saved Desktop sign-in expired or Claude did not take it: the row reads "로그인 만료" in red and a click opens
-    /// the settings window instead of switching. The text is shown on hover.
+    /// The saved Desktop sign-in expired, is missing, or Claude did not take it: the row reads "데스크톱 만료" in red and a
+    /// click signs it in again instead of switching. The text is shown on hover.
     public var loginExpired: String?
 
     /// A reached 5H or WK limit dims the account.
@@ -85,12 +85,45 @@ public struct AccountRow: Equatable, Sendable, Identifiable {
     public var compactUsage: String { "\(session.percent) · \(week.percent)" }
 }
 
+/// One part's cell in the panel's "로그인 필요" section (docs/specs/sign-in-needed/spec.md).
+public struct SignInCell: Equatable, Sendable {
+    public enum Look: Equatable, Sendable {
+        /// A dim ✓ that cannot be clicked.
+        case ok
+        /// "N일" or "오늘", secondary.
+        case expiring
+        /// A red "만료".
+        case expired
+        /// An accent "로그인".
+        case missing
+        /// Being received: a small spinner and "취소".
+        case busy
+    }
+    public let look: Look
+    public let text: String
+    /// Shown on hover; nil for ✓.
+    public let help: String?
+    public init(look: Look, text: String, help: String? = nil) { self.look = look; self.text = text; self.help = help }
+
+    public var isClickable: Bool { look != .ok && look != .busy }
+    static let ok = SignInCell(look: .ok, text: "✓")
+}
+
+/// One account in the panel's "로그인 필요" section.
+public struct SignInNeededRow: Equatable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
+    public let isCurrent: Bool
+    public let desktop: SignInCell
+    public let cli: SignInCell
+}
+
 public enum SwitchDecision: Equatable, Sendable {
     case none, confirm(working: Int), start
-    /// The account's saved sign-in expired: the settings window opens on it instead.
+    /// The account's saved Desktop sign-in cannot be used: signing in again is offered instead.
     case signInAgain
 
-    /// Clicking an account: the current one does nothing; one whose sign-in expired opens the settings window; another
+    /// Clicking an account: the current one does nothing; one whose sign-in expired is signed in again; another
     /// asks first when sessions are working.
     public static func onSelect(_ accountId: String, current: Identity?, working: Int,
                                 signIn: DesktopSignInState = .ok) -> SwitchDecision {
@@ -107,9 +140,17 @@ public struct PanelState: Equatable, Sendable {
     /// Every other saved account, by name.
     public var others: [AccountRow] { rows.filter { !$0.isCurrent } }
     public let busy: Bool
+    /// The "로그인 필요" section: accounts whose Desktop or CLI sign-in is not fine, by name; empty hides it.
+    public var signInNeeded: [SignInNeededRow] = []
 
+    public init(rows: [AccountRow], busy: Bool, signInNeeded: [SignInNeededRow] = []) {
+        self.rows = rows; self.busy = busy; self.signInNeeded = signInNeeded
+    }
+
+    /// `cliSignIns` nil leaves the CLI column all ✓; `cliBusy` is the account whose CLI sign-in is being received.
     public static func make(accounts: [SavedAccount], current: Identity?, usage: [String: UsageEntry],
-                            phase: Phase, now: Date, cli: CLIState? = nil) -> PanelState {
+                            phase: Phase, now: Date, cli: CLIState? = nil, cliSignIns: CLISignIns? = nil, cliBusy: String? = nil,
+                            timeZone: TimeZone = .current) -> PanelState {
         let names = displayNames(accounts)
         var target: String?
         let busy: Bool
@@ -143,18 +184,55 @@ public struct PanelState: Equatable, Sendable {
                     remaining: remaining, until: resets.compactMap(\.expiresAt).min().map { UsageText.day($0) }),
                 isCLI: !isCurrent && cli?.identity == account.identity,
                 failureReason: entry?.failure?.reason,
-                loginExpired: loginExpiredHelp(DesktopSignIn.state(of: account, current: current?.account, now: now)))
+                loginExpired: isCurrent ? nil : desktopCell(account, current: current?.account, now: now, timeZone: timeZone)
+                    .flatMap { $0.look == .expired || $0.look == .missing ? $0.help : nil })
         }
-        return PanelState(rows: rows, busy: busy)
+        let needed = sortedByName(accounts).compactMap { account -> SignInNeededRow? in
+            let id = account.accountId
+            let desktop = desktopCell(account, current: current?.account, now: now, timeZone: timeZone) ?? .ok
+            let cli = id == cliBusy ? SignInCell(look: .busy, text: "")
+                : cliSignIns.map { cliCell($0.state(of: id, now: now, calendar: calendar(timeZone)), timeZone: timeZone) } ?? .ok
+            guard desktop.look != .ok || cli.look != .ok else { return nil }
+            return SignInNeededRow(id: id, name: names[id] ?? id, isCurrent: id == current?.account, desktop: desktop, cli: cli)
+        }
+        return PanelState(rows: rows, busy: busy, signInNeeded: needed)
     }
-}
 
-/// The panel's hover text for an account whose saved sign-in can no longer be used; nil while it can.
-func loginExpiredHelp(_ state: DesktopSignInState) -> String? {
-    switch state {
-    case .ok, .expiring: return nil
-    case .expired(let at): return "로그인이 \(UsageText.day(at))에 만료됐습니다. 누르면 설정 창에서 다시 로그인할 수 있습니다."
-    case .rejected(let at): return "\(UsageText.day(at))에 Claude가 이 로그인을 받지 않았습니다. 누르면 설정 창에서 다시 로그인할 수 있습니다."
+    private static func calendar(_ timeZone: TimeZone) -> Calendar { var c = Calendar.current; c.timeZone = timeZone; return c }
+
+    /// The Desktop cell; nil while the sign-in is fine. A sign-in Claude did not take reads like an expired one.
+    static func desktopCell(_ account: SavedAccount, current: String?, now: Date, timeZone: TimeZone) -> SignInCell? {
+        guard account.accountId == current || (account.signIn.hasTokens && account.signIn.hasSessionKey) else {
+            return SignInCell(look: .missing, text: "로그인", help: "데스크톱 로그인이 저장돼 있지 않습니다. 누르면 로그인합니다.")
+        }
+        switch DesktopSignIn.state(of: account, current: current, now: now, calendar: calendar(timeZone)) {
+        case .ok: return nil
+        case .expiring(let at, let days):
+            let lastSaved = Date(timeIntervalSince1970: account.savedAt / 1000)
+            return SignInCell(look: .expiring, text: days == 0 ? "오늘" : "\(days)일",
+                              help: "\(UsageText.format(at, "M월 d일 HH:mm", timeZone: timeZone))에 만료됩니다. "
+                                  + "\(UsageText.day(lastSaved, timeZone: timeZone)) 뒤로 쓰지 않았습니다. 누르면 다시 로그인합니다.")
+        case .expired(let at):
+            return SignInCell(look: .expired, text: "만료",
+                              help: "데스크톱 로그인이 \(UsageText.day(at, timeZone: timeZone))에 만료됐습니다. 누르면 다시 로그인합니다.")
+        case .rejected(let at):
+            return SignInCell(look: .expired, text: "만료",
+                              help: "\(UsageText.day(at, timeZone: timeZone))에 Claude가 이 데스크톱 로그인을 받지 않았습니다. 누르면 다시 로그인합니다.")
+        }
+    }
+
+    static func cliCell(_ state: CLISignInState, timeZone: TimeZone) -> SignInCell {
+        switch state {
+        case .ok: return .ok
+        case .expiring(let at, let days):
+            return SignInCell(look: .expiring, text: days == 0 ? "오늘" : "\(days)일",
+                              help: "\(UsageText.format(at, "M월 d일 HH:mm", timeZone: timeZone))에 만료됩니다. 누르면 브라우저에서 다시 로그인합니다.")
+        case .expired(let at):
+            return SignInCell(look: .expired, text: "만료",
+                              help: "CLI 로그인이 \(UsageText.day(at, timeZone: timeZone))에 만료됐습니다. 누르면 브라우저에서 다시 로그인합니다.")
+        case .missing:
+            return SignInCell(look: .missing, text: "로그인", help: "이 계정의 CLI 로그인을 받지 않았습니다. 누르면 브라우저에서 로그인합니다.")
+        }
     }
 }
 
@@ -173,6 +251,19 @@ public enum Alerts {
         AlertContent(title: "\(name) 계정으로 전환할까요?",
                      message: "Claude가 다시 시작되어 작업 중인 세션 \(working)개가 멈춥니다.",
                      buttons: ["전환", "취소"])
+    }
+
+    /// `cliStaysOn`: the account the CLI is on now; a target whose CLI sign-in ended or is missing leaves the CLI there.
+    public static func confirmSwitch(to name: String, working: Int, cliStaysOn: String?, cli: CLISignInState) -> AlertContent {
+        let plain = confirmSwitch(to: name, working: working)
+        let why: String
+        switch cli {
+        case .expired: why = "만료돼"
+        case .missing: why = "없어"
+        case .ok, .expiring: return plain
+        }
+        guard let cliStaysOn else { return plain }
+        return AlertContent(title: plain.title, message: plain.message + " CLI 로그인이 \(why) CLI는 \(cliStaysOn)에 남습니다.", buttons: plain.buttons)
     }
 
     /// A switch a person started failed: the one fact rota confirmed, and "되돌리기" when Claude's sign-in changed.

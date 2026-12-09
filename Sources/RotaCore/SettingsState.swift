@@ -12,10 +12,24 @@ public struct SettingsAccountRow: Equatable, Sendable, Identifiable {
     public let cliSaved: Bool
     /// The Desktop column: ✓, "N일 남음", or a red "만료" that signs in again.
     public var desktop: DesktopCell = .saved
+    /// The CLI column: ✓, "N일 남음", a red "만료", or "로그인 필요"; all but ✓ receive the CLI sign-in again.
+    public var cli: CLICell = .saved
 
     public init(id: String, name: String, isCurrent: Bool, desktopSaved: Bool, cliSaved: Bool, desktop: DesktopCell? = nil) {
         self.id = id; self.name = name; self.isCurrent = isCurrent; self.desktopSaved = desktopSaved; self.cliSaved = cliSaved
         self.desktop = desktop ?? (desktopSaved ? .saved : .missing)
+        self.cli = cliSaved ? .saved : .missing
+    }
+
+    public static func make(accounts: [SavedAccount], current: Identity?, cli: CLISignIns, now: Date = Date(),
+                            timeZone: TimeZone = .current) -> [SettingsAccountRow] {
+        var calendar = Calendar.current
+        calendar.timeZone = timeZone
+        return make(accounts: accounts, current: current, cliSaved: cli.saved, now: now, timeZone: timeZone).map { row in
+            var row = row
+            row.cli = CLICell.make(cli.state(of: row.id, now: now, calendar: calendar), timeZone: timeZone)
+            return row
+        }
     }
 
     /// The Accounts tab's rows, in the panel's name order.
@@ -58,6 +72,30 @@ public enum DesktopCell: Equatable, Sendable {
     }
 
     public var isExpired: Bool { if case .expired = self { true } else { false } }
+}
+
+/// The settings window's CLI column for one account (docs/specs/sign-in-needed/spec.md).
+public enum CLICell: Equatable, Sendable {
+    /// "로그인 필요"
+    case missing
+    /// ✓
+    case saved
+    /// "5일 남음" or "오늘까지", secondary.
+    case expiring(text: String, help: String)
+    /// A red "만료".
+    case expired(help: String)
+
+    public static func make(_ state: CLISignInState, timeZone: TimeZone = .current) -> CLICell {
+        switch state {
+        case .ok: return .saved
+        case .missing: return .missing
+        case .expiring(let at, let days):
+            return .expiring(text: days == 0 ? "오늘까지" : "\(days)일 남음",
+                             help: "\(UsageText.format(at, "M월 d일 HH:mm", timeZone: timeZone))에 만료됩니다. 누르면 브라우저에서 다시 로그인합니다.")
+        case .expired(let at):
+            return .expired(help: "CLI 로그인이 \(UsageText.day(at, timeZone: timeZone))에 만료됐습니다. 누르면 브라우저에서 다시 로그인합니다.")
+        }
+    }
 }
 
 /// Where receiving one account's CLI sign-in stands (settings window, Accounts tab).

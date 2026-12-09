@@ -71,9 +71,10 @@ final class AppModel {
     @ObservationIgnored var wakeObserver: NSObjectProtocol?
 
     var panel: PanelState {
-        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState)
+        PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState,
+                        cliSignIns: cliSignIns, cliBusy: cliSignIn?.stage.isActive == true ? cliSignIn?.accountId : nil)
     }
-    var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cliSaved: cliSignIns.saved, now: now) }
+    var settingsRows: [SettingsAccountRow] { SettingsAccountRow.make(accounts: accounts, current: current, cli: cliSignIns, now: now) }
     /// A switch, an account add, or an update about to quit the app: no new switch may start.
     var isBusy: Bool { phase != .idle || updater.isInstalling }
     var menuBar: MenuBarLabel {
@@ -212,18 +213,23 @@ final class AppModel {
 
     func select(_ id: String) {
         guard !isBusy else { return }
-        let signIn = store.load(id).map { DesktopSignIn.state(of: $0, current: current?.account, now: Date()) } ?? .ok
-        // An expired account never quits Claude: the settings window opens on it, where "만료" signs in again.
-        if !signIn.isUsable {
-            selectedAccount = id
-            openSettings()
+        let account = store.load(id)
+        let signIn = account.map { DesktopSignIn.state(of: $0, current: current?.account, now: Date()) } ?? .ok
+        // An account whose Desktop sign-in expired or is missing never quits Claude: it is signed in again instead,
+        // as its "데스크톱" cell in "로그인 필요" does.
+        if id != current?.account, !signIn.isUsable || account.map({ !($0.signIn.hasTokens && $0.signIn.hasSessionKey) }) == true {
+            signInDesktop(id)
             return
         }
         let decision = SwitchDecision.onSelect(id, current: current, working: switcher.workingSessions(), signIn: signIn)
         guard decision != .none else { return }
         closePanel()
         if case .confirm(let working) = decision {
-            guard show(Alerts.confirmSwitch(to: name(id), working: working)) == 0 else { return }
+            // A CLI sign-in that ended or is missing leaves the CLI where it is: the alert says so.
+            let cliOn = cliState?.identity
+            let stays = cliOn.flatMap { identity in accounts.first { $0.identity == identity } }.map { name($0.accountId) }
+            let cli = cliOn?.account == id ? CLISignInState.ok : cliSignIns.state(of: id, now: now)
+            guard show(Alerts.confirmSwitch(to: name(id), working: working, cliStaysOn: stays, cli: cli)) == 0 else { return }
         }
         startSwitch(to: id)
     }
@@ -315,6 +321,12 @@ final class AppModel {
     }
 
     // MARK: adding and removing (settings window)
+
+    /// A "데스크톱" cell in the panel's "로그인 필요", or an other account whose Desktop sign-in cannot be used.
+    func signInDesktop(_ id: String) {
+        closePanel()
+        signInAgain(id)
+    }
 
     /// "만료" in the Accounts tab: asks, then signs that account in again through the add flow. A saved sign-in clears
     /// the expiry.
