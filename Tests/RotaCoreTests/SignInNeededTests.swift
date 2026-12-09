@@ -179,6 +179,24 @@ struct CLISignInSwitchTests {
         #expect(!FileManager.default.fileExists(atPath: x.paths.configLock.path))
     }
 
+    // Probe: Claude Code holds its lock past the wait; nothing changes and the person is told to sign in again.
+    @Test func aSignInReceivedWhileClaudeCodeHoldsItsLockChangesNothing() throws {
+        let (x, _, _) = try CLIFixture.twoAccountsWithCLI()
+        let short = CLIAccounts(paths: x.paths, credentials: x.credentials, saved: x.secrets, store: x.f.store, lockTimeout: 0.3)
+        try FileManager.default.createDirectory(at: x.paths.refreshLock, withIntermediateDirectories: false)
+        let itemBefore = x.credentials.item.get()
+        let savedBefore = x.secrets.load(A)
+        let received = try JSONSerialization.data(withJSONObject: [
+            "claudeAiOauth": ["refreshToken": "rt-A-new"], "oauthAccount": ["accountUuid": A, "organizationUuid": ClaudeFixture.org],
+        ])
+
+        #expect(throws: RotaError("Claude Code가 로그인을 잠가 두고 있어 받은 CLI 로그인을 넣지 못했습니다. 다시 로그인해 주세요.")) {
+            try short.saveReceived(A, received)
+        }
+        #expect(x.credentials.item.get() == itemBefore)
+        #expect(x.secrets.load(A) == savedBefore)
+    }
+
     @Test func aSignInReceivedForAnotherAccountLeavesTheCLIAlone() throws {
         let (x, _, _) = try CLIFixture.twoAccountsWithCLI()
         let itemBefore = x.credentials.item.get()

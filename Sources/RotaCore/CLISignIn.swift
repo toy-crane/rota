@@ -133,14 +133,16 @@ public final class CLIAccounts: @unchecked Sendable {
     }
 
     /// Runs `body` holding Claude Code's own locks, so a refresh in a running CLI cannot write over what it puts in place.
-    private func underLocks(_ body: () -> CLIFollow) -> CLIFollow {
+    private func underLocks(
+        locked: String = "Claude Code가 로그인을 잠가 두고 있어 CLI는 그대로 두었습니다. 다시 전환해 주세요.", _ body: () -> CLIFollow
+    ) -> CLIFollow {
         // The same order Claude Code takes them: the refresh lock, then the legacy one; then the config lock.
         let locks = [(paths.refreshLock, 60.0), (paths.legacyRefreshLock, 60.0), (paths.configLock, 10.0)]
         var held: [DirectoryLock] = []
         defer { held.reversed().forEach { $0.release() } }
         for (url, stale) in locks {
             guard let lock = DirectoryLock.acquire(url, stale: stale, timeout: lockTimeout) else {
-                return .failed("Claude Code가 로그인을 잠가 두고 있어 CLI는 그대로 두었습니다. 다시 전환해 주세요.")
+                return .failed(locked)
             }
             held.append(lock)
         }
@@ -182,7 +184,10 @@ public final class CLIAccounts: @unchecked Sendable {
     /// past the old sign-in's end. The old one is not saved first: it is the one being replaced.
     func putInPlaceIfCurrent(_ entry: CLISignInEntry) throws {
         guard let identity = entry.identity, current().identity == identity else { return }
-        if case .failed(let reason) = underLocks({ install(login: entry.login, account: entry.account).map(CLIFollow.failed) ?? .moved }) {
+        let locked = "Claude Code가 로그인을 잠가 두고 있어 받은 CLI 로그인을 넣지 못했습니다. 다시 로그인해 주세요."
+        if case .failed(let reason) = underLocks(locked: locked, {
+            install(login: entry.login, account: entry.account).map(CLIFollow.failed) ?? .moved
+        }) {
             throw RotaError(reason)
         }
     }
