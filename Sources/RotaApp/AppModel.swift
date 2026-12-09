@@ -69,6 +69,8 @@ final class AppModel {
     @ObservationIgnored var pathMonitor: NWPathMonitor?
     @ObservationIgnored var networkWasDown = false
     @ObservationIgnored var wakeObserver: NSObjectProtocol?
+    /// When the CLI was last read, so the automatic switch reads it again at a limit at most once a minute.
+    @ObservationIgnored var cliReadAt = Date.distantPast
 
     var panel: PanelState {
         PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState,
@@ -194,6 +196,7 @@ final class AppModel {
 
     /// Saves the CLI's sign-in when it belongs to a saved account (a `/login` in a terminal), and reads who the CLI is on.
     func refreshCLI() {
+        cliReadAt = Date()
         cli.saveCurrent()
         cliState = cli.current()
         cliSignIns = cli.signIns()
