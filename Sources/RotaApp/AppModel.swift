@@ -436,9 +436,8 @@ final class AppModel {
                               cli: cliSignIns, cliAccount: cliState?.identity?.account, adding: adding)
         }
         // What was read at the last refresh may be old (none yet at launch, or a `/login` in a terminal since):
-        // read the CLI again before telling anyone.
-        guard !due().notices.isEmpty else { return }
-        refreshCLI()
+        // read the CLI again before telling anyone. A record that only drops a key is saved all the same.
+        if !due().notices.isEmpty { refreshCLI() }
         let due = due()
         guard due.sent != sent else { return }
         signInNotices.save(due.sent)
