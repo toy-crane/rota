@@ -95,11 +95,16 @@ public final class CLIAccounts: @unchecked Sendable {
         return saved.accountId
     }
 
-    /// Which accounts have a saved CLI sign-in and when each ends.
+    /// Which accounts have a saved CLI sign-in and when each ends. The account the CLI is on now is read from the
+    /// sign-in the CLI uses, which a `/login` in a terminal may have renewed since rota last saved it.
     public func signIns() -> CLISignIns {
         let keys = saved.keys()
         var expiries: [String: Date] = [:]
         for id in keys { if let data = saved.load(id), let end = CLISignIn.expiresAt(data) { expiries[id] = end } }
+        if let id = current().identity?.account, keys.contains(id), let live = try? credentials.read(),
+           let end = CLISignIn.expiresAt(live) {
+            expiries[id] = end
+        }
         return CLISignIns(saved: keys, expiries: expiries)
     }
 

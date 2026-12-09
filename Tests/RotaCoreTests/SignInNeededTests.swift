@@ -134,6 +134,18 @@ struct CLISignInSwitchTests {
         #expect(signIns.expiries[B] == nil)
     }
 
+    // Spec: the CLI account's state comes from the sign-in the CLI uses now, not rota's older copy.
+    @Test func theCLIAccountsEndComesFromItsLiveSignIn() throws {
+        let (x, _, _) = try CLIFixture.twoAccountsWithCLI()
+        try x.cliSignIn(A, token: "A-old", endsAt: past)
+        x.cli.saveCurrent()
+        // `/login` in a terminal: the live sign-in is new, rota's copy is not.
+        try x.cliSignIn(A, token: "A-new", endsAt: later)
+
+        #expect(x.cli.signIns().state(of: A, now: Date()) == .ok)
+        #expect(x.cli.signIns().expiries[A].map { Int($0.timeIntervalSince1970) } == Int(later.timeIntervalSince1970))
+    }
+
     // AC7: an ended CLI sign-in is never put in the CLI; the switch leaves the CLI as it was.
     @Test func anEndedCLISignInIsTreatedAsMissingWhenSwitching() async throws {
         let x = try CLIFixture(signedIn: B)
