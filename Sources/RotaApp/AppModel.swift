@@ -71,6 +71,8 @@ final class AppModel {
     @ObservationIgnored var wakeObserver: NSObjectProtocol?
     /// When the CLI was last read, so the automatic switch reads it again at a limit at most once a minute.
     @ObservationIgnored var cliReadAt = Date.distantPast
+    /// An account whose Desktop sign-in was just saved, until its CLI step starts or is skipped.
+    @ObservationIgnored var cliStepPending: String?
 
     var panel: PanelState {
         PanelState.make(accounts: accounts, current: current, usage: usage, phase: phase, now: now, cli: cliState,
@@ -145,6 +147,8 @@ final class AppModel {
         if phase == .adding, let offset = addingLogOffset, ClaudeLog.identity(in: claude.log, after: offset) != nil,
            let added = switcher.saveCurrent() {
             phase = .idle; addingSince = nil; addingLogOffset = nil
+            // Marked now: the notices below run before the CLI step starts.
+            cliStepPending = added.accountId
             Task { await afterDesktopSignIn(added) }
         }
         if let since = addingSince, now.timeIntervalSince(since) > 15 * 60 { phase = .idle; addingSince = nil; addingLogOffset = nil }
@@ -365,6 +369,7 @@ final class AppModel {
 
     /// Step 2 follows on its own once the Desktop sign-in is saved: the CLI sign-in, with the account's email filled in.
     private func afterDesktopSignIn(_ added: SavedAccount) async {
+        defer { cliStepPending = nil }
         accounts = store.all()
         refreshCLI()
         guard !cli.hasSavedSignIn(added.accountId) else { return }
@@ -435,7 +440,7 @@ final class AppModel {
     /// added is not told its CLI sign-in is missing while it is being received.
     private func notifySignInExpiry() {
         let sent = signInNotices.load()
-        let adding = cliSignIn?.stage.isActive == true ? cliSignIn?.accountId : nil
+        let adding = cliSignIn?.stage.isActive == true ? cliSignIn?.accountId : cliStepPending
         func due() -> (notices: [Notice], sent: [String: Set<String>]) {
             SignInNotices.due(accounts: accounts, current: current?.account, now: now, sent: sent,
                               cli: cliSignIns, cliAccount: cliState?.identity?.account, adding: adding)
