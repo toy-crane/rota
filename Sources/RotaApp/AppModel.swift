@@ -399,6 +399,8 @@ final class AppModel {
             guard let self, self.cliSignIn?.accountId == id else { return }
             self.cliSignIn?.stage = stage
             if !stage.isActive { self.runner = nil; self.refreshCLI() }
+            // One started from the panel has no window showing it: the Accounts tab's box says why and offers "다시 시도".
+            if case .failed = stage { self.openSettings() }
         }
         self.runner = runner
         runner.start()
