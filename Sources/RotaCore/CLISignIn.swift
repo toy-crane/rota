@@ -191,7 +191,9 @@ public final class CLIAccounts: @unchecked Sendable {
         guard let identity = entry.identity, current().identity == identity else { return }
         let locked = "Claude Code가 로그인을 잠가 두고 있어 받은 CLI 로그인을 넣지 못했습니다. 다시 로그인해 주세요."
         if case .failed(let reason) = underLocks(locked: locked, {
-            install(login: entry.login, account: entry.account).map(CLIFollow.failed) ?? .moved
+            // Another sign-in may have moved the CLI while this waited for the locks: that one stays.
+            guard current().identity == identity else { return .alreadyThere }
+            return install(login: entry.login, account: entry.account).map(CLIFollow.failed) ?? .moved
         }) {
             throw RotaError(reason)
         }

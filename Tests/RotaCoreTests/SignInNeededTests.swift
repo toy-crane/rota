@@ -209,6 +209,27 @@ struct CLISignInSwitchTests {
         #expect(x.secrets.load(A) == savedBefore)
     }
 
+    // Review: a sign-in that moved the CLI while this one waited for Claude Code's locks is kept.
+    @Test func aSignInReceivedAfterTheCLIMovedWhileWaitingLeavesTheNewSignIn() throws {
+        let (x, _, _) = try CLIFixture.twoAccountsWithCLI()
+        let waiting = CLIAccounts(paths: x.paths, credentials: x.credentials, saved: x.secrets, store: x.f.store, lockTimeout: 5)
+        try FileManager.default.createDirectory(at: x.paths.refreshLock, withIntermediateDirectories: false)
+        let received = try JSONSerialization.data(withJSONObject: [
+            "claudeAiOauth": ["refreshToken": "rt-A-new"], "oauthAccount": ["accountUuid": A, "organizationUuid": ClaudeFixture.org],
+        ])
+        // While it waits, another sign-in puts B in the CLI and lets the lock go.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) {
+            try? x.cliSignIn(B, token: "B-new")
+            try? FileManager.default.removeItem(at: x.paths.refreshLock)
+        }
+
+        try waiting.saveReceived(A, received)
+
+        #expect(x.cliRefreshToken == "rt-B-new")
+        #expect((x.globalConfig["oauthAccount"] as? [String: Any])?["accountUuid"] as? String == B)
+        #expect(x.cli.signIns().saved.contains(A))
+    }
+
     @Test func aSignInReceivedForAnotherAccountLeavesTheCLIAlone() throws {
         let (x, _, _) = try CLIFixture.twoAccountsWithCLI()
         let itemBefore = x.credentials.item.get()
