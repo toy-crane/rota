@@ -68,6 +68,16 @@ public enum CLISignIn {
         return Date(timeIntervalSince1970: raw.doubleValue / 1000)
     }
 
+    /// The command line's mark for an account's `rota run` login; nil when it has none.
+    public static func runMark(_ state: CLISignInState) -> String? {
+        switch state {
+        case .missing: nil
+        case .ok: "실행용 로그인"
+        case .expiring(let at, let days): days == 0 ? "실행용 로그인 오늘 만료" : "실행용 로그인 \(days)일 남음 (\(UsageText.day(at)))"
+        case .expired(let at): "실행용 로그인 만료 (\(UsageText.day(at)))"
+        }
+    }
+
     /// The command line's mark: "CLI 로그인 5일 남음 (12월 28일)", "CLI 로그인 만료 (12월 21일)", "CLI 로그인 없음"; nil for `ok`.
     public static func mark(_ state: CLISignInState, timeZone: TimeZone = .current) -> String? {
         switch state {

@@ -10,6 +10,7 @@ enum LiveAgent {
         let store = AccountStore(paths: paths)
         let client = UsageClient(userAgent: ClaudeKeychain.userAgent(claudeApp: LiveClaude.appURL),
                                  key: { try ClaudeKeychain.cookieKey() })
+        let cli = CLIAccounts(paths: .live, credentials: SecurityCLICredentials(), saved: KeychainSecrets(), store: store)
         return AgentContext(
             claude: claude, store: store,
             usage: UsageReader(cache: UsageCache(file: paths.usageCache), client: client, claude: claude),
@@ -25,8 +26,34 @@ enum LiveAgent {
                                    remoteSessions: RemoteSessions.running(registry: claude.cliSessions))
             },
             requestSwitch: { request, wait in await requestSwitch(request, wait: wait, socket: paths.controlSocket) },
-            cli: CLIAccounts(paths: .live, credentials: SecurityCLICredentials(), saved: KeychainSecrets(), store: store),
+            cli: cli, runSignIn: { RunSignIn(account: $0, paths: paths, cli: cli) },
             keeper: { keeperFacts(paths: paths, claude: claude) })
+    }
+
+    /// `rota run …`: becomes the command it was given, so its input, output, signals and exit code are the command's.
+    static func run(_ arguments: [String]) -> Never {
+        let paths = AppPaths.live, store = AccountStore(paths: paths), environment = ProcessInfo.processInfo.environment
+        let cli = CLIAccounts(paths: .live, credentials: SecurityCLICredentials(), saved: KeychainSecrets(), store: store)
+        func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
+        let context = AccountRun.Context(store: store, paths: paths, signIn: { RunSignIn(account: $0, paths: paths, cli: cli) },
+                                         environment: environment)
+        switch AccountRun.prepare(arguments, context) {
+        case .stop(let output):
+            say(output.text)
+            exit(output.code)
+        case .login(let signIn, let name):
+            let output = AccountRun.login(signIn, name: name, paths: paths, environment: environment)
+            say(output.text)
+            exit(output.code)
+        case .launch(let launch):
+            if let notice = launch.notice { say(notice) }
+            let argv = launch.arguments.map { strdup($0) } + [nil]
+            let envp = launch.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+            execve(launch.executable, argv, envp)
+            let reason = errno
+            say("명령을 실행하지 못했습니다: \(launch.executable) (\(String(cString: strerror(reason))))")
+            exit(reason == ENOENT ? 127 : 126)
+        }
     }
 
     /// rota-keeper's files as the menu bar app last wrote them, with each process checked again.

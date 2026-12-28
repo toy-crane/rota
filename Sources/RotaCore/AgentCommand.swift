@@ -2,7 +2,8 @@ import Foundation
 
 // MARK: choosing an account
 
-/// Finds the saved account a command names: a display name, an email, or a unique account id prefix.
+/// Finds the saved account a command names: a display name, an email, the part of an email before the @, or a unique
+/// account id prefix.
 public enum AccountMatch: Equatable, Sendable {
     case found(SavedAccount)
     case notFound(candidates: [String])
@@ -17,6 +18,7 @@ public enum AccountMatch: Equatable, Sendable {
         guard !wanted.isEmpty else { return .notFound(candidates: accounts.map(label)) }
         var hits = accounts.filter { names[$0.accountId]?.lowercased() == wanted }
         if hits.isEmpty { hits = accounts.filter { $0.email?.lowercased() == wanted } }
+        if hits.isEmpty { hits = accounts.filter { $0.email?.lowercased().split(separator: "@").first.map(String.init) == wanted } }
         if hits.isEmpty, wanted.count >= 4 { hits = accounts.filter { $0.accountId.lowercased().hasPrefix(wanted) } }
         switch hits.count {
         case 1: return .found(hits[0])
@@ -188,6 +190,8 @@ public struct AgentContext: Sendable {
     public var status: @Sendable () -> StatusFacts
     /// The CLI's account and the saved CLI sign-ins; nil leaves them out.
     public var cli: CLIAccounts?
+    /// An account's own login for `rota run`; nil leaves it out.
+    public var runSignIn: (@Sendable (SavedAccount) -> RunSignIn)?
     /// Hands a switch to the menu bar app, launching it when needed. With `wait`, returns the final response.
     public var requestSwitch: @Sendable (ControlRequest, _ wait: Bool) async -> Result<ControlResponse, ControlError>
     /// The RC folder list, server states, reopened conversations and the automatic switch; nil leaves them out.
@@ -198,10 +202,11 @@ public struct AgentContext: Sendable {
     public init(claude: ClaudePaths, store: AccountStore, usage: UsageReader, environment: [String: String],
                 now: @escaping @Sendable () -> Date = { Date() }, status: @escaping @Sendable () -> StatusFacts,
                 requestSwitch: @escaping @Sendable (ControlRequest, Bool) async -> Result<ControlResponse, ControlError>,
-                cli: CLIAccounts? = nil, keeper: (@Sendable () -> KeeperFacts)? = nil,
+                cli: CLIAccounts? = nil, runSignIn: (@Sendable (SavedAccount) -> RunSignIn)? = nil, keeper: (@Sendable () -> KeeperFacts)? = nil,
                 workingDirectory: URL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)) {
         self.claude = claude; self.store = store; self.usage = usage; self.environment = environment
         self.now = now; self.status = status; self.requestSwitch = requestSwitch; self.cli = cli
+        self.runSignIn = runSignIn
         self.keeper = keeper; self.workingDirectory = workingDirectory
     }
 }
@@ -214,7 +219,7 @@ public struct AgentOutput: Equatable, Sendable {
 
 /// `rota <command>`: reads run here; a switch is handed to the menu bar app.
 public enum AgentCommand {
-    public static let names: Set<String> = ["accounts", "status", "usage", "switch", "rc", "auto", "help"]
+    public static let names: Set<String> = ["accounts", "status", "usage", "switch", "run", "rc", "auto", "help"]
 
     public enum Exit {
         public static let success: Int32 = 0, error: Int32 = 1, refused: Int32 = 2, unreachable: Int32 = 3
@@ -279,6 +284,9 @@ public enum AgentCommand {
         let now = context.now()
         func signIn(_ a: SavedAccount) -> DesktopSignInState { DesktopSignIn.state(of: a, current: current, now: now) }
         func cliSignIn(_ a: SavedAccount) -> CLISignInState? { cliSignIns?.state(of: a.accountId, now: now) }
+        let runSignIns = Dictionary(uniqueKeysWithValues: accounts.compactMap { a in
+            (try? context.runSignIn?(a).state(now: now)).map { (a.accountId, $0) }
+        })
         if options.json {
             return json(["accounts": accounts.map { a -> [String: Any] in
                 var row: [String: Any] = ["name": names[a.accountId] ?? a.accountId, "email": a.email ?? NSNull(),
@@ -289,12 +297,14 @@ public enum AgentCommand {
                     row["cliSignInSaved"] = cliSignIns?.saved.contains(a.accountId) ?? false
                 }
                 if let state = cliSignIn(a) { row["cliSignIn"] = cliSignInJSON(state, endsAt: cliSignIns?.expiries[a.accountId]) }
+                if let run = runSignIns[a.accountId] { row["runSignIn"] = cliSignInJSON(run.state, endsAt: run.endsAt) }
                 return row
             }], code: Exit.success)
         }
         guard !accounts.isEmpty else { return AgentOutput(text: "저장된 계정이 없습니다.", code: Exit.success) }
         let lines = accounts.map { a in
-            let marks = context.cli != nil && cli == a.identity ? "  [CLI]" : ""
+            let marks = (context.cli != nil && cli == a.identity ? "  [CLI]" : "")
+                + (runSignIns[a.accountId].flatMap { CLISignIn.runMark($0.state) }.map { "  [\($0)]" } ?? "")
             return "\(a.accountId == current ? "●" : " ") \(names[a.accountId] ?? a.accountId)  \(a.email ?? "-")  \(a.accountId)\(marks)"
                 + signInMarks(signIn(a), cliSignIn(a))
         }
@@ -556,9 +566,13 @@ public enum AgentCommand {
       usage [--refresh]    계정마다 5H(5시간)와 WK(주간) 사용률. 2분 안에 가져온 값은 다시 쓰고,
                            --refresh를 붙이면 새로 가져옵니다.
       switch <계정>        Claude 데스크톱과 Claude Code CLI를 그 계정으로 전환합니다. 계정은 이름, 이메일,
-                           계정 ID 앞부분으로 적습니다.
+                           이메일의 @ 앞부분, 계정 ID 앞부분으로 적습니다.
       switch --best        한도에 닿지 않고 로그인이 만료되지 않은 다른 계정 가운데 5H 사용률이 가장 낮은
                            계정으로 전환합니다.
+      run <계정> -- <명령>  명령 하나를 돌리고, 그 안에서 불리는 claude만 그 계정의 실행용 로그인으로 돌립니다.
+                           이 맥의 CLI 로그인과 Claude 데스크톱은 그대로입니다. 토큰이 많이 드는 일을 다른 계정의
+                           한도로 보낼 때 씁니다. 입력, 출력, 종료 코드는 그 명령의 것입니다.
+      run <계정> --login   그 계정의 실행용 로그인을 브라우저에서 받습니다. 30일쯤에 끝나면 다시 합니다.
       rc list              RC 폴더 목록과 폴더마다 Remote Control 서버 상태를 보입니다.
       rc on <폴더>         폴더를 켭니다. 목록에 없으면 넣습니다. rota가 그 폴더의 Remote Control 서버를 띄우고
                            지킵니다. 새 폴더는 경로로 적고, git 저장소여야 합니다. 목록의 폴더는 이름으로도 됩니다.
@@ -572,11 +586,17 @@ public enum AgentCommand {
       help                 이 안내.
 
     옵션:
-      --json               모든 명령의 출력을 기계가 읽는 JSON으로 냅니다.
+      --json               run을 뺀 모든 명령의 출력을 기계가 읽는 JSON으로 냅니다.
       --force              2분 안에 Claude 세션이 일했거나 이 명령이 Claude 데스크톱 안에서 실행됐어도 전환합니다.
                            로그인이 만료된 계정은 넘기지 않습니다.
       --no-wait            결과를 기다리지 않고 메뉴 막대 앱이 전환을 받으면 바로 돌아옵니다.
       --trust              rc on에만 붙습니다. 위의 `rc on <폴더> --trust`를 보세요.
+
+    run은 이렇게 합니다:
+      실행용 로그인이 없거나 만료됐으면 명령을 시작하지 않고 거절합니다(종료 코드 2). CLI 로그인을 대신 쓰지
+      않습니다. 명령을 찾지 못하면 127입니다. 이 셸의 CLAUDE*와 ANTHROPIC* 변수는 넘기지 않습니다. 필요하면
+      `rota run <계정> -- env 이름=값 <명령>`으로 줍니다. claude를 절대 경로로 부르면서 환경 변수를 지우는
+      프로그램에는 계정이 닿지 않습니다. --json은 붙지 않습니다.
 
     전환은 이렇게 합니다:
       메뉴 막대 앱이 합니다. 꺼져 있으면 먼저 켭니다. Claude를 닫고, Code 세션을 맞추고, 계정의 로그인을

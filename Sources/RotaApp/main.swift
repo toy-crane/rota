@@ -23,6 +23,7 @@ if let index = arguments.firstIndex(of: "--iconset"), index + 1 < arguments.coun
 // The command line for agents and scripts: `rota <command>` through the PATH link, or the app's
 // executable with any argument.
 if AgentCommand.isCommandLine(arguments) {
+    if arguments.dropFirst().first == "run" { LiveAgent.run(Array(arguments.dropFirst(2))) }
     let commandArguments = arguments.dropFirst().map { $0 == "--status" ? "status" : $0 }
     let finished = DispatchSemaphore(value: 0)
     nonisolated(unsafe) var output = AgentOutput(text: "", code: AgentCommand.Exit.error)
