@@ -124,7 +124,9 @@ public enum CLILoginOutput {
 public enum ClaudeCodeLocator {
     public static func find(home: URL = Home.url, environment: [String: String] = ProcessInfo.processInfo.environment,
                             isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) -> URL? {
-        var candidates = (environment["PATH"] ?? "").split(separator: ":").map { "\($0)/claude" }
+        // `rota run` puts its own `claude` first on a command's PATH; that one is tied to an account, so it is passed over.
+        let runs = AppPaths(home: home).runDir.path + "/"
+        var candidates = (environment["PATH"] ?? "").split(separator: ":").filter { !$0.hasPrefix(runs) }.map { "\($0)/claude" }
         candidates += [home.appendingPathComponent(".local/bin/claude").path,
                        home.appendingPathComponent(".claude/local/claude").path,
                        "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]

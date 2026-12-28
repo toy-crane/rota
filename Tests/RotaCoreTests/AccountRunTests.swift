@@ -181,7 +181,7 @@ struct AccountRunTests {
         signIn.remove()
 
         #expect(credentials(signIn.login.keychainService).item.get() == nil)
-        #expect(!FileManager.default.fileExists(atPath: signIn.login.dir.path))
+        #expect(try stopped(["toycrane1", "--", "claude"]).code == 2)
         #expect(FileManager.default.fileExists(atPath: rules.path))
     }
 
@@ -198,6 +198,39 @@ struct AccountRunTests {
 
         #expect(result.environment["PATH"]?.contains(outer.path) == false)
         #expect(try run(result).status == 7)
+    }
+
+    // AC2: settings Claude Code reads after the script has run.
+    @Test func settingsThatBringAnotherCredentialStopTheCommand() throws {
+        try signIn.save(received())
+        let settings = home.appendingPathComponent(".claude/settings.json")
+        for body in [#"{"apiKeyHelper":"x"}"#, #"{"env":{"ANTHROPIC_API_KEY":"x"}}"#] {
+            try Data(body.utf8).write(to: settings)
+            #expect(try stopped(["toycrane1", "--", "claude"]).code == 2)
+        }
+        try Data(#"{"env":{"OTHER":"x"}}"#.utf8).write(to: settings)
+        #expect(try launch(["toycrane1", "--", "claude"]).executable.hasSuffix("/bin/claude"))
+    }
+
+    // A login that could not be put in place never leaves another account's under this account's name.
+    @Test func aFailedRenewalDoesNotKeepAnotherAccountsLogin() throws {
+        try signIn.save(received())
+        try JSONSerialization.data(withJSONObject: ["oauthAccount": ["accountUuid": A, "organizationUuid": ClaudeFixture.org]])
+            .write(to: signIn.login.globalConfig)
+        try FileManager.default.createDirectory(at: CLIPaths(configHome: signIn.login.dir, globalConfig: signIn.login.globalConfig).refreshLock,
+                                                withIntermediateDirectories: true)
+
+        #expect(throws: RotaError.self) { try signIn.save(received(token: "late")) }
+
+        #expect(try stopped(["toycrane1", "--", "claude"]).code == 2)
+    }
+
+    // Signing in from inside a run must reach the real Claude Code, not the script tied to the outer account.
+    @Test func claudeIsFoundPastTheScriptsOfARun() {
+        let home = URL(fileURLWithPath: "/Users/me")
+        let found = ClaudeCodeLocator.find(home: home, environment: ["PATH": "\(AppPaths(home: home).runDir.path)/x/bin:/opt/tools"],
+                                           isExecutable: { _ in true })
+        #expect(found?.path == "/opt/tools/claude")
     }
 
     @Test func wrongUseIsSaidWithoutStartingAnything() throws {

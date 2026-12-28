@@ -37,17 +37,28 @@ public struct RunSignIn: Sendable {
         }
         try FileManager.default.createDirectory(at: login.dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         if cli.current().identity != account.identity {
+            // Another account's login must not stay under this account's name if the steps below fail.
+            try credentials.delete()
             try writePrivate(JSONSerialization.data(withJSONObject: ["hasCompletedOnboarding": true, CLIAccounts.accountKey: entry.account]),
                              to: login.globalConfig)
         }
         try cli.putInPlaceIfCurrent(entry)
     }
 
-    /// Removes the login and the folder; the links in it go, not what they point at.
+    /// Removes the login. The conversations in the folder stay, as those in `~/.claude` do when an account is removed.
     public func remove() {
         guard FileManager.default.fileExists(atPath: base.path) else { return }
         try? credentials.delete()
-        try? FileManager.default.removeItem(at: base)
+        for file in [login.globalConfig, login.plaintextCredentials] { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// What in the person's own settings Claude Code would use before the folder's login, or nil.
+    static func otherCredential(inSettingsOf home: URL) -> String? {
+        guard let data = try? Data(contentsOf: home.appendingPathComponent(".claude/settings.json")),
+              let settings = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        if settings["apiKeyHelper"] != nil { return "apiKeyHelper" }
+        let env = settings["env"] as? [String: Any] ?? [:]
+        return otherCredentials.first { env[$0] != nil }
     }
 
     /// The person's own Claude Code settings the folder points at. `projects` stays apart, so work done through
@@ -167,6 +178,10 @@ public enum AccountRun {
             return stop("\(name)의 실행용 로그인을 읽지 못해 명령을 시작하지 않았습니다: \(error.localizedDescription)", AgentCommand.Exit.refused)
         }
 
+        if let other = RunSignIn.otherCredential(inSettingsOf: context.home) {
+            return stop("~/.claude/settings.json의 \(other)가 실행용 로그인보다 먼저 쓰여 명령을 시작하지 않았습니다.", AgentCommand.Exit.refused)
+        }
+
         // A run started inside another one leaves the outer account's `claude` behind.
         let outer = context.paths.runDir.path + "/"
         var environment = context.environment.filter { !$0.key.hasPrefix("CLAUDE") && !$0.key.hasPrefix("ANTHROPIC") }
@@ -212,16 +227,8 @@ public enum AccountRun {
             let folder = try TemporaryCLIConfig.make(in: paths.cliSignInDir)
             let received = credentials(folder.keychainService)
             defer { folder.remove(credentials: received) }
-            let process = Process()
-            process.executableURL = claude
-            process.arguments = TemporaryCLIConfig.loginArguments(email: signIn.account.email)
-            process.environment = folder.environment(base: clean)
-            process.currentDirectoryURL = folder.dir
-            try process.run()
-            // Ctrl-C ends the sign-in; this process stays to remove the temporary folder and its login.
-            signal(SIGINT, SIG_IGN)
-            process.waitUntilExit()
-            guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            let arguments = [claude.path] + TemporaryCLIConfig.loginArguments(email: signIn.account.email)
+            guard try runOnThisTerminal(arguments, environment: folder.environment(base: clean), folder: folder.dir) == 0 else {
                 return AgentOutput(text: "로그인을 받지 못했습니다. 그전의 실행용 로그인은 그대로입니다.", code: AgentCommand.Exit.error)
             }
             try signIn.save(folder.harvest(credentials: received, expected: signIn.account))
@@ -229,5 +236,26 @@ public enum AccountRun {
         } catch {
             return AgentOutput(text: error.localizedDescription, code: AgentCommand.Exit.error)
         }
+    }
+
+    /// Starts a program in this process's own group and waits for it. Foundation's `Process` would give it a new group,
+    /// which a terminal stops as a background job once it reads the pasted code.
+    static func runOnThisTerminal(_ arguments: [String], environment: [String: String], folder: URL) throws -> Int32 {
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_addchdir_np(&actions, folder.path)
+        let argv = arguments.map { strdup($0) } + [nil], envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { (argv + envp).forEach { free($0) } }
+        var pid: pid_t = 0
+        guard posix_spawn(&pid, arguments[0], &actions, nil, argv, envp) == 0 else {
+            throw RotaError("claude 명령을 실행하지 못했습니다.")
+        }
+        // Ctrl-C ends the sign-in; this process stays to remove the temporary folder and its login.
+        let previous = signal(SIGINT, SIG_IGN)
+        defer { signal(SIGINT, previous) }
+        var status: Int32 = 0
+        while waitpid(pid, &status, 0) == -1 { guard errno == EINTR else { return 1 } }
+        return status
     }
 }

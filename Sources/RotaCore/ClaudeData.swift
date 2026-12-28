@@ -78,7 +78,9 @@ public struct AppPaths: Sendable {
     /// `rota run`: one folder per account with its own Claude Code config and login.
     public var runDir: URL { root.appendingPathComponent("run") }
 
-    public static var live: AppPaths { AppPaths(root: Home.url.appendingPathComponent("Library/Application Support/rota")) }
+    public init(home: URL) { root = home.appendingPathComponent("Library/Application Support/rota") }
+
+    public static var live: AppPaths { AppPaths(home: Home.url) }
 
     public func syncLocations(_ claude: ClaudePaths) -> SyncLocations {
         SyncLocations(sessionsRoot: claude.sessionsRoot, stagingDir: staging, trashDir: trash)
