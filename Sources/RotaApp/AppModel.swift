@@ -429,6 +429,7 @@ final class AppModel {
         guard !isBusy else { return }
         guard show(Alerts.confirmRemove(name(id))) == 0 else { return }
         if id == current?.account { removedSignedIn = id }
+        if let account = store.load(id) { RunSignIn(account: account, paths: paths, cli: cli).remove() }
         try? store.remove(id)
         cli.forget(id)
         cliSignIns.saved.remove(id)

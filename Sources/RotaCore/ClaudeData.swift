@@ -75,7 +75,12 @@ public struct AppPaths: Sendable {
     /// Temporary Claude Code config folders for receiving an added account's CLI sign-in; each is removed after use.
     public var cliSignInDir: URL { root.appendingPathComponent("cli-sign-in") }
 
-    public static var live: AppPaths { AppPaths(root: Home.url.appendingPathComponent("Library/Application Support/rota")) }
+    /// `rota run`: one folder per account with its own Claude Code config and login.
+    public var runDir: URL { root.appendingPathComponent("run") }
+
+    public init(home: URL) { root = home.appendingPathComponent("Library/Application Support/rota") }
+
+    public static var live: AppPaths { AppPaths(home: Home.url) }
 
     public func syncLocations(_ claude: ClaudePaths) -> SyncLocations {
         SyncLocations(sessionsRoot: claude.sessionsRoot, stagingDir: staging, trashDir: trash)

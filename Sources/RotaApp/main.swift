@@ -3,6 +3,9 @@ import RotaCore
 
 let arguments = CommandLine.arguments
 
+// rota run <account> -- <command>: first, because the command's own arguments may hold any of the flags below.
+if arguments.dropFirst().first == "run" { LiveAgent.run(Array(arguments.dropFirst(2))) }
+
 // rota --rc-carry <claude> …: holds the terminal of a conversation reopened after a switch (docs/specs/rota-keeper).
 if let index = arguments.firstIndex(of: CarryOptions.holderFlag) {
     exit(CarryHolder.run(Array(arguments[(index + 1)...])))
