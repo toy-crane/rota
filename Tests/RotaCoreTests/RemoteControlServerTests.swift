@@ -374,7 +374,7 @@ struct RemoteControlLiveProcessTests {
     private func liveSupervisor(_ f: KeeperFixture, claude: URL) -> RCSupervisor {
         var timing = f.timing
         timing.initialDelay = 0.2; timing.readyAfter = 0.5
-        return f.supervisor(table: LiveProcessTable(), launcher: LiveProcessLauncher(), claude: claude, timing: timing)
+        return f.supervisor(table: FixtureProcessTable(home: Paths.canonical(f.home)), launcher: LiveProcessLauncher(), claude: claude, timing: timing)
     }
 
     private func cleanUp(_ pids: [Int32]) { pids.forEach { kill($0, SIGKILL) } }
