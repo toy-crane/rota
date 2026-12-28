@@ -240,14 +240,13 @@ public struct LiveProcessLauncher: ProcessLauncher {
 /// runs), and none of the variables that would make Claude Code think it runs inside another session or use
 /// another sign-in or config folder.
 public enum LaunchEnvironment {
-    static let removed = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_PROCESS_WRAPPER",
-                          "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY",
-                          "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "ROTA_HOME", "ROTA_CLAUDE",
-                          ProcessEntry.serverMarker, ProcessEntry.carryMarker]
+    static let removed = ["ROTA_HOME", "ROTA_CLAUDE", ProcessEntry.serverMarker, ProcessEntry.carryMarker]
+    /// All of Claude Code's own: a menu bar app opened from inside a session has every one of that session's, and with
+    /// `CLAUDE_CODE_REMOTE` among them no server starts ("Remote Control is not available inside a cloud session").
+    static let removedPrefixes = ["CLAUDE", "ANTHROPIC"]
 
     public static func make(base: [String: String], loginPath: String?, home: URL) -> [String: String] {
-        var env = base
-        for key in removed { env[key] = nil }
+        var env = base.filter { key, _ in !removed.contains(key) && !removedPrefixes.contains { key.hasPrefix($0) } }
         let extra = [home.appendingPathComponent(".local/bin").path, "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
         var parts: [String] = []
         for part in (loginPath.map { $0.split(separator: ":").map(String.init) } ?? []) + extra + (base["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin").split(separator: ":").map(String.init)

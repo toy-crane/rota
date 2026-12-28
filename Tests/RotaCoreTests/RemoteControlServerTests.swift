@@ -559,4 +559,14 @@ struct RemoteControlReviewRepairTests {
         #expect(LaunchEnvironment.loginShellPath(shell: shell.path) == "/opt/tools/bin:/usr/bin")
         #expect(Date().timeIntervalSince(started) < 4)
     }
+
+    // A menu bar app opened by an agent inside a Claude session starts its servers as if opened from Finder.
+    @Test func whatRotaStartsGetsNothingOfTheSessionRotaWasOpenedFrom() {
+        let env = LaunchEnvironment.make(
+            base: ["CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_IGNORE_PERSISTED_TRUST": "1", "CLAUDECODE": "1",
+                   "ANTHROPIC_BASE_URL": "http://x", "ROTA_HOME": "/tmp/x", "LANG": "ko_KR.UTF-8", "PATH": "/usr/bin"],
+            loginPath: nil, home: URL(fileURLWithPath: "/Users/me"))
+
+        #expect(Set(env.keys) == ["LANG", "PATH", "HOME"])
+    }
 }
