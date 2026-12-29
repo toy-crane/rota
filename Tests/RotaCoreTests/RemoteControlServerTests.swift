@@ -374,7 +374,7 @@ struct RemoteControlLiveProcessTests {
     private func liveSupervisor(_ f: KeeperFixture, claude: URL) -> RCSupervisor {
         var timing = f.timing
         timing.initialDelay = 0.2; timing.readyAfter = 0.5
-        return f.supervisor(table: LiveProcessTable(), launcher: LiveProcessLauncher(), claude: claude, timing: timing)
+        return f.supervisor(table: FixtureProcessTable(home: Paths.canonical(f.home)), launcher: LiveProcessLauncher(), claude: claude, timing: timing)
     }
 
     private func cleanUp(_ pids: [Int32]) { pids.forEach { kill($0, SIGKILL) } }
@@ -558,5 +558,15 @@ struct RemoteControlReviewRepairTests {
         let started = Date()
         #expect(LaunchEnvironment.loginShellPath(shell: shell.path) == "/opt/tools/bin:/usr/bin")
         #expect(Date().timeIntervalSince(started) < 4)
+    }
+
+    // A menu bar app opened by an agent inside a Claude session starts its servers as if opened from Finder.
+    @Test func whatRotaStartsGetsNothingOfTheSessionRotaWasOpenedFrom() {
+        let env = LaunchEnvironment.make(
+            base: ["CLAUDE_CODE_REMOTE": "true", "CLAUDE_CODE_IGNORE_PERSISTED_TRUST": "1", "CLAUDECODE": "1",
+                   "ANTHROPIC_BASE_URL": "http://x", "ROTA_HOME": "/tmp/x", "LANG": "ko_KR.UTF-8", "PATH": "/usr/bin"],
+            loginPath: nil, home: URL(fileURLWithPath: "/Users/me"))
+
+        #expect(Set(env.keys) == ["LANG", "PATH", "HOME"])
     }
 }

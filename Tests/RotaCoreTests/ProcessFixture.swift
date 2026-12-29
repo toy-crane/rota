@@ -238,3 +238,15 @@ extension KeeperFixture {
         return url
     }
 }
+
+/// The real processes without the servers the rota on this Mac runs. A supervisor takes back any server that carries
+/// rota's marker and stops one whose folder is not on its list, so a test that sees them stops the person's servers.
+struct FixtureProcessTable: ProcessTable {
+    let home: String
+
+    private func isVisible(_ entry: ProcessEntry) -> Bool {
+        entry.markers[ProcessEntry.serverMarker].map { $0.hasPrefix(home + "/") } ?? true
+    }
+    func snapshot() -> [ProcessEntry] { LiveProcessTable().snapshot().filter(isVisible) }
+    func entry(_ pid: Int32) -> ProcessEntry? { LiveProcessTable().entry(pid).flatMap { isVisible($0) ? $0 : nil } }
+}
